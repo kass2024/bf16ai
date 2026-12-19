@@ -196,6 +196,15 @@ def gateway_options(identity):
     }
 
 
+def stored_smtp_token(identity):
+    token = gateway_options(identity).get("SMTPToken") or ""
+    if not token:
+        with transaction() as db:
+            row = db.execute("SELECT value FROM public.options WHERE key='SMTPToken'").fetchone()
+            token = row["value"] if row and isinstance(row["value"], str) else ""
+    return token
+
+
 @app.get("/flashapi/api/email")
 @authenticated(root=True)
 def email_settings(identity, _user):
@@ -212,7 +221,7 @@ def email_settings(identity, _user):
         username=values.get("SMTPAccount", ""),
         from_address=values.get("SMTPFrom", ""),
         system_name=values.get("SystemName", "FlashAPI"),
-        has_password=bool(values.get("SMTPToken")),
+        has_password=bool(stored_smtp_token(identity)),
         verification=values.get("EmailVerificationEnabled") == "true",
     )
 
@@ -261,12 +270,11 @@ def save_email_settings(identity, _user):
         "EmailVerificationEnabled": "true" if verification else "false",
         "SystemName": system_name,
     }
+    token = password or stored_smtp_token(identity)
+    if not token:
+        abort(409, "Enter the SMTP password for the first setup.")
+    values["SMTPToken"] = token
     with transaction() as db:
-        existing = gateway_options(identity)
-        token = password or existing.get("SMTPToken", "")
-        if not token:
-            abort(409, "Enter the SMTP password for the first setup.")
-        values["SMTPToken"] = token
         for key, value in values.items():
             gateway.update_option(identity, key, value)
         audit(db, "email.smtp_saved", identity[1], host)
