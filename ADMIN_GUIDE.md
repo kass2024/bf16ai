@@ -18,7 +18,7 @@ The separate commercial permission field concerns paid access by customers. It i
 
 ## Manage customers and payments
 
-Use **Manage customers in the gateway** for users, token restrictions and native usage logs. Customers can use **Wallet and payments** at `http://localhost:8008/flashapi/wallet` through the tunnel. For a simulated order, obtain its order ID from the payment history and select **Verify and credit wallet** in the operations console. A successful settlement appears in the native wallet. Keep test payments within testing mode.
+Use **Manage customers in the gateway** for users, token restrictions and native usage logs. Customers use the customer console at `http://localhost:8008/flashapi/wallet` through the tunnel (or `https://bf16.tech/flashapi/wallet` after launch) to view their balance, usage, payments, published prices, and to create, reveal and revoke their own API keys. For a simulated order, obtain its order ID from the payment history and select **Verify and credit wallet** in the operations console. A successful settlement appears in the native wallet. Keep test payments within testing mode.
 
 For a real M-Pesa receipt, follow [Payments and reconciliation](PAYMENT_INTEGRATION.md). **Record completed refund** is an audit action for an independently reconciled refund and wallet adjustment. The command does not pay out funds or reverse wallet quota.
 

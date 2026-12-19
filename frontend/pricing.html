@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare FlashAPI model routes and prepaid token pricing in USD and Kenyan shillings.">
+  <title>Models and pricing — FlashAPI</title>
+  <link rel="stylesheet" href="/flash-assets/style.css">
+  <script src="/flash-assets/pricing.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">Docs</a>
+      <a href="/status">Status</a>
+      <a href="/support">Support</a>
+      <a href="/login">Sign in</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap page">
+  <h1>Models and pricing</h1>
+  <p>One prepaid balance covers every published model. Prices are shown in USD per 1 million tokens, with a Kenyan shilling estimate at the current wallet exchange rate.</p>
+  <p class="pricing-note" id="pricing-note"></p>
+  <div id="pricing-models" class="pricing-grid">
+    <p>Loading models…</p>
+  </div>
+  <section>
+    <h2>How prepaid billing works</h2>
+    <div class="cards">
+      <div class="card"><strong>Pay as you go</strong><p>Top up your wallet in Kenyan shillings and spend from the USD balance as your applications call models.</p></div>
+      <div class="card"><strong>Token-level pricing</strong><p>Input, cached input and output tokens are metered separately, so you can see exactly what each request costs.</p></div>
+      <div class="card"><strong>Key controls</strong><p>Create separate API keys with optional spending limits, expiry dates and model restrictions.</p></div>
+    </div>
+  </section>
+  <div class="actions">
+    <a class="button primary" href="/register">Create an account</a>
+    <a class="button" href="/docs">Read the docs</a>
+  </div>
+</main>
+<footer class="foot"><div class="wrap"><span>FlashAPI</span><a href="/support">Support</a><a href="/status">Status</a><a href="/docs">Developer docs</a></div></footer>
+</body>
+</html>

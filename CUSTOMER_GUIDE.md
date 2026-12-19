@@ -1,6 +1,6 @@
 # FlashAPI customer guide
 
-[bf16.tech](https://bf16.tech/) currently shows the product website, API documentation, and service status. Public registration, payments, and model calls open after commercial launch. Private testers use their administrator-issued account through the authorized SSH tunnel.
+[bf16.tech](https://bf16.tech/) currently shows the product website, API documentation, model pricing, and service status. Public registration, payments, and model calls open after commercial launch. Private testers use their administrator-issued account through the authorized SSH tunnel. The customer console at `/flashapi/wallet` shows your prepaid balance, usage, payment orders, published model prices, and API keys in one place.
 
 ## 1. Create and secure your account
 
@@ -10,11 +10,11 @@ Open the FlashAPI homepage and select **Create an account**. Choose a username a
 
 Open **Models & pricing** and copy the exact model ID listed for your account. Review the prices for your group and check how input, cached input, and output tokens are charged. Open **Wallet** to see your available balance and the payment methods offered to your account. [Model and wallet overview](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start).
 
-Open **Wallet and payments** to create a FlashAPI deposit order. In private testing, use a simulated order and ask the administrator to confirm it. If the wallet offers M-Pesa, start the process from that page. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
+Open the [customer console](https://bf16.tech/flashapi/wallet) to see your wallet balance in USD and its Kenyan shilling estimate, then create a FlashAPI deposit order. In private testing, use a simulated order and ask the administrator to confirm it. If the wallet offers M-Pesa, start the process from that page. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
 
 ## 3. Create an API key
 
-In the dashboard sidebar, open **API Keys** and select **Create API Key**. Name it for the application or environment, select the models it needs, and set a usage limit and expiration. If your application has a fixed outbound IP address and FlashAPI offers IP restrictions, you can add it to the key. Copy the key into your application's secret store. Use a different key for each application or environment so you can revoke one independently. [API key management](https://docs.newapi.pro/en/docs/guide/feature-guide/user/token).
+Open the customer console and use **API keys** to create, reveal and revoke keys without leaving FlashAPI. Name each key for its application or environment, choose an optional spending limit and expiry, and optionally restrict it to specific published models. Select **Reveal** only when you need to copy the key into your application's secret store. Revoking a key takes effect immediately. You can also use the native dashboard sidebar under **API Keys**. Use a different key for each application or environment so you can revoke one independently. [API key management](https://docs.newapi.pro/en/docs/guide/feature-guide/user/token).
 
 ## 4. Send your first request
 
@@ -45,7 +45,7 @@ For an OpenAI-compatible SDK, set the base URL to `https://bf16.tech/v1` and use
 
 | What you see | What to check |
 | --- | --- |
-| An unexpected charge | Open **Usage Logs**. Compare the timestamp, model, key, and token counts with the request your application sent. |
+| An unexpected charge | Open the customer console **Usage** section or **Usage Logs** in the dashboard. Compare the timestamp, model, key, and token counts with the request your application sent. |
 | Invalid key or HTTP 401 | Check your base URL, key, expiry, and whether the key was revoked. |
 | Model unavailable or access denied | Use the exact model ID in **Models & pricing** and check your key's model and IP restrictions. |
 | Insufficient balance or quota | Check both **Wallet** and the key's own spending limit. |

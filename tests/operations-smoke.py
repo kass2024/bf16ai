@@ -64,6 +64,7 @@ def main():
     credentials = json.loads(Path("/root/.flashapi-admin.json").read_text())
     root = login(credentials)
     assert request(OPS + "/status", identity=root)["mode"] == "testing"
+    request(OPS + "/portal", identity=root, expected=(403,))
     request(OPS + "/finance?scope=production", identity=root, expected=(400,))
     request(OPS + "/finance/rates", {
         "slug": "deepseek-flash", "source": "below-wholesale test", "schedule": "deepseek", "policy": "fixed",
@@ -86,6 +87,11 @@ def main():
             "wholesale_input": 0, "wholesale_cached": 0, "wholesale_output": 0,
         }, root)
     request(OPS + "/providers/" + MODEL + "/publish", {}, root)
+    catalog = request(OPS + "/catalog")
+    listed = next((row for row in catalog["models"] if row["model"] == MODEL), None)
+    assert listed and listed["input"] == "2" and listed["cached"] == "1" and listed["output"] == "4"
+    assert set(listed) == {"display_name", "model", "simulated", "input", "cached", "output"}
+    assert "wholesale_input" not in listed and "secret" not in listed
     time.sleep(4)  # New API refreshes its routing cache asynchronously.
 
     candidate = {"username": "pilot" + secrets.token_hex(3), "password": secrets.token_urlsafe(20)}
@@ -98,6 +104,27 @@ def main():
     assert current_quota(user) == 0
     request(OPS + "/providers", {}, user, expected=(403,))
     request(OPS + "/finance", identity=user, expected=(403,))
+    portal = request(OPS + "/portal", identity=user)
+    assert portal["username"] == candidate["username"] and portal["balance"]["quota"] == 0
+    assert portal["balance"]["kes_per_usd"] and float(portal["balance"]["kes_per_usd"]) > 0
+    assert any(row["model"] == MODEL for row in portal["catalog"])
+    assert portal["usage"]["windows"]["30d"]["requests"] == 0
+    assert request(OPS + "/keys", identity=user)["items"] == []
+    created = request(OPS + "/keys", {
+        "name": "portal-smoke", "unlimited_quota": False, "limit_usd": "1.25",
+        "expires_in_days": 7, "models": [MODEL],
+    }, user, expected=(201,))
+    assert created["name"] == "portal-smoke" and created["remain_quota"] == 625000
+    assert created["model_limits_enabled"] and created["model_limits"] == MODEL and "key" not in created
+    assert any(item["id"] == created["id"] and item["name"] == "portal-smoke"
+               for item in request(OPS + "/keys", identity=user)["items"])
+    revealed = request(OPS + "/keys/" + str(created["id"]) + "/reveal", {}, user)
+    assert revealed["key"].startswith("sk-")
+    request(OPS + "/keys", {"name": "bad limit", "unlimited_quota": False, "limit_usd": "0"},
+            user, expected=(400,))
+    revoked = request(OPS + "/keys/" + str(created["id"]), identity=user, method="DELETE")
+    assert revoked["revoked"] is True
+    assert not any(item["id"] == created["id"] for item in request(OPS + "/keys", identity=user)["items"])
     okay("/api/token/", {
         "name": "operations-smoke", "remain_quota": 10000, "unlimited_quota": False,
         "expired_time": -1, "model_limits_enabled": True, "model_limits": MODEL,
@@ -136,6 +163,14 @@ def main():
         assert quota == 499904, f"Unexpected balance change after two 48-quota calls: {quota}"
         status = request(OPS + "/status", identity=root)
         assert any(row["provider_slug"] == MODEL and row["requests"] >= 2 for row in status["analytics"])
+        portal = request(OPS + "/portal", identity=user)
+        assert portal["balance"]["quota"] == 499904
+        usage = portal["usage"]
+        assert usage["windows"]["30d"]["requests"] == 2
+        assert usage["windows"]["30d"]["input_tokens"] == 64 and usage["windows"]["30d"]["output_tokens"] == 16
+        assert usage["windows"]["30d"]["measured_requests"] == 2
+        assert any(row["model"] == MODEL and row["requests"] == 2 for row in usage["models"])
+        assert len(usage["recent"]) == 2 and all(row["input_tokens"] == 32 and row["quota"] == 48 for row in usage["recent"])
         for grain in ("weekly", "monthly"):
             period = request(OPS + f"/finance?period={grain}", identity=root)
             assert period["mode"] == "testing" and period["start"] < period["end_exclusive"]

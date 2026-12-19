@@ -16,6 +16,7 @@ import finance
 import finance_reports
 import gateway
 import payments
+import portal
 import providers
 from store import audit, transaction
 
@@ -62,10 +63,14 @@ def validation_error(error):
     return jsonify(error={"message": str(error)}), 400
 
 
-def json_body():
+def same_origin():
     origin = request.headers.get("Origin")
     if origin not in {"http://localhost:8008", "http://127.0.0.1:8008", "https://bf16.tech"}:
         abort(403, "The request did not come from the FlashAPI console.")
+
+
+def json_body():
+    same_origin()
     if not request.is_json:
         abort(415)
     body = request.get_json()
@@ -111,7 +116,57 @@ def admin_page():
 
 @app.get("/flashapi/wallet")
 def wallet_page():
-    return render_template("console.html", admin=False, mode=MODE)
+    return render_template("portal.html", mode=MODE)
+
+
+def customer(user):
+    if user.get("role") != 1:
+        abort(403, "Use a customer account for the wallet console.")
+    return user
+
+
+@app.get("/flashapi/api/catalog")
+def public_catalog():
+    with transaction() as db:
+        return jsonify(portal.catalog(db))
+
+
+@app.get("/flashapi/api/portal")
+@authenticated()
+def customer_portal(_identity, user):
+    customer(user)
+    with transaction() as db:
+        return jsonify(portal.overview(db, user))
+
+
+@app.get("/flashapi/api/keys")
+@authenticated()
+def customer_keys(identity, user):
+    customer(user)
+    return jsonify(items=portal.list_keys(identity))
+
+
+@app.post("/flashapi/api/keys")
+@authenticated()
+def create_customer_key(identity, user):
+    customer(user)
+    return jsonify(portal.create_key(identity, identity[1], json_body())), 201
+
+
+@app.post("/flashapi/api/keys/<int:token_id>/reveal")
+@authenticated()
+def reveal_customer_key(identity, user, token_id):
+    customer(user)
+    json_body()
+    return jsonify(portal.reveal_key(identity, identity[1], token_id))
+
+
+@app.delete("/flashapi/api/keys/<int:token_id>")
+@authenticated()
+def revoke_customer_key(identity, user, token_id):
+    customer(user)
+    same_origin()
+    return jsonify(portal.revoke_key(identity, identity[1], token_id))
 
 
 @app.get("/gate")

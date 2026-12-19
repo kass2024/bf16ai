@@ -232,6 +232,88 @@ section h2 {
   margin: 2rem 0;
 }
 
+.pricing-note {
+  font-size: .95rem;
+}
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(16rem,1fr));
+  gap: 1rem;
+  margin: 2rem 0 1rem;
+}
+
+.price-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  padding: 1.5rem;
+}
+
+.price-card h2 {
+  margin: 0 0 .45rem;
+  font-size: 1.35rem;
+}
+
+.model-id {
+  display: inline-block;
+  padding: .15rem .45rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  background: var(--field);
+  color: var(--code);
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+
+.pill {
+  display: inline-block;
+  margin-left: .45rem;
+  padding: .12rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.price-card dl {
+  margin: 1.2rem 0 0;
+  display: grid;
+  gap: .55rem;
+}
+
+.price-card dl div {
+  display: contents;
+}
+
+.price-card dt {
+  color: var(--muted);
+  font-size: .82rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-weight: 700;
+}
+
+.price-card dd {
+  margin: 0 0 .45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .3rem .6rem;
+}
+
+.price-card dd strong {
+  font-size: 1.12rem;
+}
+
+.price-card .unit {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
 .preview {
   min-height: 100svh;
   display: grid;
