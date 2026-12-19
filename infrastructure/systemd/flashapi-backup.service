@@ -6,4 +6,4 @@ ConditionPathExists=/opt/flashapi/.env
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart=:/bin/bash -ec '/opt/flashapi/scripts/restore.sh --verify "$(/opt/flashapi/scripts/backup.sh)"'
+ExecStart=:/bin/bash -ec 'dump=$(/opt/flashapi/scripts/backup.sh); exec /opt/flashapi/scripts/restore.sh --verify "$dump"'

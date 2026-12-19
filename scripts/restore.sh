@@ -15,7 +15,7 @@ pg() { docker compose exec -T postgres "$@"; }
 pg createdb --username=flashapi --template=template0 "$scratch"
 trap 'pg dropdb --username=flashapi --if-exists "$scratch"' EXIT
 pg pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
-    --username=flashapi --dbname="$scratch" - < "$dump"
+    --username=flashapi --dbname="$scratch" < "$dump"
 pg psql --no-psqlrc --set=ON_ERROR_STOP=1 --username=flashapi --dbname="$scratch" --tuples-only \
     --command="SELECT 'Restored application tables: ' || COUNT(*) FROM pg_tables WHERE schemaname = 'public';" \
     --command="SELECT 'Restored users: ' || COUNT(*) FROM public.users;"
