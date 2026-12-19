@@ -110,7 +110,7 @@ services:
     volumes:
       - gateway_data:/data
       - gateway_logs:/var/log/new-api
-    networks: [data]
+    networks: [data, upstream]
     depends_on:
       postgres:
         condition: service_healthy
