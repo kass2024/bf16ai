@@ -1,8 +1,11 @@
 """Immutable provider rate snapshots, accounting entries and reports."""
 from collections import defaultdict
+from contextlib import nullcontext
+import csv
 from datetime import date, datetime, time, timedelta, timezone
-import json
 from decimal import Decimal
+from io import StringIO
+import json
 import re
 from uuid import uuid4
 
@@ -190,7 +193,7 @@ def date_arg(value):
         raise ValueError("Enter a valid statement date.") from error
 
 
-def add_entry(actor, mode, data):
+def add_entry(actor, mode, data, connection=None):
     kind = data.get("kind")
     currency = data.get("currency")
     if kind not in {"statement","request_cost","payment_fee","hosting","operating"} or currency not in {"USD","KES"}:
@@ -205,7 +208,7 @@ def add_entry(actor, mode, data):
     provider = data.get("slug") if kind == "statement" else None
     correlation = data.get("correlation") if kind == "request_cost" else None
     order_id = data.get("order_id") if kind == "payment_fee" else None
-    with transaction() as db:
+    with (nullcontext(connection) if connection is not None else transaction()) as db:
         rate = wallet_rate(db, datetime.combine(when + date.resolution, time.min, NAIROBI) - timedelta(microseconds=1)) if currency == "KES" else None
         if currency == "KES" and not rate:
             abort(409, "Record an exchange rate in force for this date before importing KES.")
@@ -244,6 +247,35 @@ def add_entry(actor, mode, data):
         ).fetchone()
         audit(db, "finance.evidence_recorded", actor, str(row["id"]), reference)
     return row
+
+
+def read_statements(csv_text):
+    if not isinstance(csv_text, str) or not csv_text.strip():
+        raise ValueError("Provide provider statement CSV rows.")
+    rows = csv.DictReader(StringIO(csv_text.lstrip("\ufeff")), strict=True)
+    columns = ["date","provider_slug","amount","currency","reference"]
+    try:
+        if rows.fieldnames != columns:
+            raise ValueError("Use CSV columns date,provider_slug,amount,currency,reference.")
+        for index,row in enumerate(rows,1):
+            if index > 200 or None in row or any(not isinstance(row[name],str) or not row[name].strip() for name in columns):
+                raise ValueError("Use one complete statement per row, with at most 200 rows.")
+            yield {
+                "kind":"statement", "date":row["date"].strip(), "slug":row["provider_slug"].strip(),
+                "amount":row["amount"].strip(), "currency":row["currency"].strip(), "reference":row["reference"].strip(),
+            }
+    except csv.Error as error:
+        raise ValueError("The statement CSV has invalid quoting.") from error
+
+
+def import_statements(actor, mode, data):
+    rows = list(read_statements(data.get("csv")))
+    if not rows:
+        raise ValueError("The statement CSV contains no data rows.")
+    with transaction() as db:
+        for row in rows:
+            add_entry(actor,mode,row,connection=db)
+    return {"imported":len(rows)}
 
 
 def calendar_update(actor, data):

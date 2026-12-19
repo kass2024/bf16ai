@@ -64,6 +64,13 @@ def main():
     credentials = json.loads(Path("/root/.flashapi-admin.json").read_text())
     root = login(credentials)
     assert request(OPS + "/status", identity=root)["mode"] == "testing"
+    request(OPS + "/finance?scope=production", identity=root, expected=(400,))
+    request(OPS + "/finance/rates", {
+        "slug": "deepseek-flash", "source": "below-wholesale test", "schedule": "deepseek", "policy": "fixed",
+        "peak": {"cached": "0.006", "input": "0.30", "output": "1.20"},
+        "offpeak": {"cached": "0.003", "input": "0.15", "output": "0.60"},
+        "retail": {"cached": "0.005", "input": "0.60", "output": "2.40"},
+    }, root, expected=(400,))
     request(OPS + "/commercial", {"action": "enable", "confirm_commercial": True,
             "reference": "synthetic test must fail"}, root, expected=(403,))
 
@@ -129,6 +136,13 @@ def main():
         assert quota == 499904, f"Unexpected balance change after two 48-quota calls: {quota}"
         status = request(OPS + "/status", identity=root)
         assert any(row["provider_slug"] == MODEL and row["requests"] >= 2 for row in status["analytics"])
+        for grain in ("weekly", "monthly"):
+            period = request(OPS + f"/finance?period={grain}", identity=root)
+            assert period["mode"] == "testing" and period["start"] < period["end_exclusive"]
+            assert isinstance(period["reconciliation"], list)
+        commercial = request(OPS + "/finance?scope=commercial", identity=root)
+        assert commercial["mode"] == "commercial"
+        assert not any(row["user_id"] == user[1] for row in commercial["requests"])
         report = request(OPS + "/finance?period=daily", identity=root)
         assert report["mode"] == "testing" and float(report["earned_usd"]) == 0
         charged = [item for item in report["requests"] if item["user_id"] == user[1]]
@@ -139,7 +153,7 @@ def main():
     finally:
         okay(f"/api/token/{token_id}", identity=user, method="DELETE")
     request("/v1/chat/completions", chat, bearer=token, expected=(401, 403))
-    print("Testing-only activation, role isolation, zero-balance denial, concurrent wallet settlement, exact token deductions, streaming, usage metrics and revoked key denial passed.")
+    print("Testing-only activation, role isolation, zero-balance denial, concurrent wallet settlement, exact token deductions, streaming, usage metrics, period and mode isolation, below-cost rejection and revoked key denial passed.")
 
 
 if __name__ == "__main__":

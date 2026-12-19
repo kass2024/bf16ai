@@ -167,7 +167,10 @@ def portal_status(identity, user):
 @app.get("/flashapi/api/finance")
 @authenticated(root=True)
 def financial_report(_identity, _user):
-    return jsonify(finance_reports.report(MODE, request.args.get("period", "daily"), request.args.get("date")))
+    scope = request.args.get("scope") or MODE
+    if scope not in {"testing", "commercial"}:
+        abort(400, "Choose the testing or commercial report scope.")
+    return jsonify(finance_reports.report(scope, request.args.get("period", "daily"), request.args.get("date")))
 
 
 @app.post("/flashapi/api/finance/<action>")
@@ -181,6 +184,8 @@ def finance_action(identity, _user, action):
         return jsonify(finance.fx_update(actor, data)), 201
     if action == "entry":
         return jsonify(finance.add_entry(actor, MODE, data)), 201
+    if action == "statements":
+        return jsonify(finance.import_statements(actor, MODE, data)), 201
     if action == "thresholds":
         finance.configure(actor, data)
     elif action == "calendar":

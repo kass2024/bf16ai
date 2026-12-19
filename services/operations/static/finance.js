@@ -4,6 +4,7 @@ let financeProviders = [];
 const requestedFinancePeriod = () => {
   const fields = new FormData(get("finance-report"));
   const query = new URLSearchParams({period: fields.get("period")});
+  if (fields.get("scope")) query.set("scope", fields.get("scope"));
   if (fields.get("date")) query.set("date", fields.get("date"));
   return query.toString();
 };
@@ -32,10 +33,11 @@ function selectFinanceRates() {
 async function refreshFinance(populateEditor = false) {
   if (!get("finance") || !session) return;
   const report = await json("/flashapi/api/finance?" + requestedFinancePeriod());
-  get("finance-basis").textContent = report.start + " through " + report.end_exclusive +
+  get("finance-basis").textContent = report.mode + " report. " + report.start + " through " + report.end_exclusive +
     " (end date excluded). " + (report.costs.final ? "Every recorded provider day has statement coverage." :
       report.costs.uncovered_provider_days + " provider day(s) await a statement.") +
-    (report.costs.unknown_requests ? " " + report.costs.unknown_requests + " attempt(s) lack usable cost evidence." : "");
+    (report.costs.unknown_requests ? " " + report.costs.unknown_requests + " attempt(s) lack usable cost evidence." : "") +
+    (report.unmatched_bills ? " " + report.unmatched_bills + " wallet charge(s) lack a linked attempt." : "");
   table(get("finance-summary"), ["Measure", "Amount"], [
     ["Verified customer deposits", "KES " + report.deposits_kes],
     ["Recorded customer refunds", "KES " + report.refunds_kes],
@@ -85,6 +87,8 @@ async function refreshFinance(populateEditor = false) {
       row.request_id, row.correlation, row.user_id, row.token_id, row.model_name, row.pricing_period,
       row.quota, row.cost_basis, usd(row.confirmed_usd ?? row.rated_cost_usd), usd(row.gross_usd),
     ]));
+  table(get("finance-reconciliation"), ["Service date", "Provider", "Matched or rated", "Statement", "Variance"],
+    report.reconciliation.map(row => [row.date,row.provider,usd(row.usage_or_confirmed),usd(row.statement),usd(row.variance)]));
   table(get("finance-unmatched"), ["Correlation", "Provider", "Model", "Period", "Status", "Rated cost"],
     report.unmatched_attempts.map(row => [row.correlation, row.provider_slug, row.model, row.pricing_period,
       row.outcome, usd(row.rated_cost_usd)]));
@@ -104,7 +108,7 @@ if (get("finance")) {
     await refreshFinance(true);
     notice("Rate revision saved. Apply model pricing in the gateway.");
   });
-  for (const action of ["fx","thresholds","calendar","entry"]) {
+  for (const action of ["fx","thresholds","calendar","entry","statements"]) {
     onForm("finance-" + action, async (values) => {
       await json("/flashapi/api/finance/" + action, values);
       await refreshFinance();

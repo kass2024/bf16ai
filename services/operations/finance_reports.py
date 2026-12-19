@@ -66,7 +66,14 @@ def absorbed_cost(db, mode, begin, end):
     category = dict.fromkeys(("statement","payment_fee","hosting","operating"), ZERO)
     for row in evidence:
         category[row["kind"]] += row["amount_usd"]
-    return summarize_costs(groups, statements), category
+    by_day = {(row["provider_slug"],row["service_day"]):row for row in groups}
+    reconciliation = []
+    for slug,when in sorted(by_day.keys() | statements.keys(), key=lambda key: (key[1],key[0]), reverse=True):
+        rated = by_day.get((slug,when),{}).get("resolved", ZERO)
+        statement = statements.get((slug,when))
+        reconciliation.append({"provider":slug,"date":when.isoformat(),"usage_or_confirmed":rated,
+                               "statement":statement,"variance":statement-rated if statement is not None else None})
+    return summarize_costs(groups, statements), category,reconciliation[:100]
 
 
 def commercial_movements(db, begin, end):
@@ -89,10 +96,6 @@ NATIVE_REVENUE = """
 
 def usage_report(db, mode, begin, end):
     start_ts, end_ts = int(begin.timestamp()), int(end.timestamp())
-    total = db.execute(
-        "SELECT coalesce(sum(quota),0) AS quota,coalesce(sum(earned_quota),0) AS earned_quota,count(*) AS calls FROM (" + NATIVE_REVENUE + ") n",
-        (start_ts,end_ts),
-    ).fetchone()
     query = """
       WITH bill AS (""" + NATIVE_REVENUE + """),
       joined AS (
@@ -100,11 +103,16 @@ def usage_report(db, mode, begin, end):
                 r.outcome,r.input_tokens,r.cached_tokens,r.output_tokens,r.provider_request_id,r.rated_cost_usd,
                 a.amount_usd AS confirmed_usd,b.created_at,b.request_id
          FROM bill b LEFT JOIN flashops.request_finance r
-           ON r.correlation=b.upstream_request_id AND r.channel_id=b.channel_id AND r.mode=%s
+           ON r.correlation=b.upstream_request_id AND r.channel_id=b.channel_id
          LEFT JOIN flashops.finance_entry a ON a.correlation=r.correlation AND a.kind='request_cost'
+         WHERE coalesce(r.mode, CASE WHEN b.earned_quota>0 THEN 'commercial' ELSE 'testing' END)=%s
       )
     """
     args = (start_ts,end_ts,mode)
+    total = db.execute(
+        query + """SELECT coalesce(sum(quota),0) AS quota,coalesce(sum(earned_quota),0) AS earned_quota,
+                   count(*) FILTER (WHERE correlation IS NULL) AS unmatched_bills FROM joined""", args,
+    ).fetchone()
     recent = db.execute(
         query + "SELECT * FROM joined ORDER BY created_at DESC,id DESC LIMIT 100", args,
     ).fetchall()
@@ -133,7 +141,7 @@ def report(mode, grain, date_text):
     begin,end = bounds(grain,date_text)
     with transaction() as db:
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        cost,expenses = absorbed_cost(db,mode,begin,end)
+        cost,expenses,reconciliation = absorbed_cost(db,mode,begin,end)
         total,recent,dimensions = usage_report(db,mode,begin,end)
         unmatched_attempts = db.execute(
             """SELECT r.correlation,r.provider_slug,r.model,r.pricing_period,r.outcome,r.rated_cost_usd
@@ -159,8 +167,8 @@ def report(mode, grain, date_text):
         ).fetchall()
         outstanding = {
             "current_customer_wallet_usd": balances["wallet_quota"] / QUOTA_PER_USD,
-            "cash_backed_supported_usd": balances["supported_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO,
-            "unmatched_cash_usd": balances["unmatched_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO,
+            "cash_backed_supported_usd": balances["supported_quota"] / QUOTA_PER_USD,
+            "unmatched_cash_usd": balances["unmatched_quota"] / QUOTA_PER_USD,
             "negative_wallets": balances["negative_wallets"],
         }
     earned = total["earned_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
@@ -182,14 +190,15 @@ def report(mode, grain, date_text):
     margin = unit_margin(earned,cost["applied_cost"])
     if margin is not None and settings["min_margin"] is not None and margin < settings["min_margin"]:
         alerts.append({"type":"period margin","provider":None,"detail":"This period is below the configured margin target."})
+    complete = not cost["unknown_requests"] and (mode == "testing" or not total["unmatched_bills"])
     return dict(
         mode=mode, start=begin.date().isoformat(), end_exclusive=end.date().isoformat(),
         deposits_kes=deposits["deposits"]/Decimal(100), refunds_kes=deposits["refunds"]/Decimal(100),
         earned_usd=earned, simulated_debits_usd=total["quota"]/QUOTA_PER_USD if mode == "testing" else ZERO,
-        costs=cost, gross_usd=gross if not cost["unknown_requests"] else None,
-        operating_usd=operating if not cost["unknown_requests"] else None,
+        costs=cost, unmatched_bills=total["unmatched_bills"], gross_usd=gross if complete else None,
+        operating_usd=operating if complete else None,
         payment_fees_usd=expenses["payment_fee"], hosting_usd=expenses["hosting"],
         operating_expenses_usd=expenses["operating"], balances=outstanding, settings=settings,
         fx=current_fx, alerts=alerts, providers=current_rates, requests=recent, dimensions=dimensions,
-        unmatched_attempts=unmatched_attempts,
+        unmatched_attempts=unmatched_attempts, reconciliation=reconciliation,
     )

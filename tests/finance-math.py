@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import unittest
 
+from finance import read_statements
 from finance_math import bounds, build_retail, rate_window, rates, token_cost, unit_margin, usage_tokens
 from finance_reports import summarize_costs
 
@@ -53,6 +54,17 @@ class FinanceMath(unittest.TestCase):
         start,end = bounds("monthly","2026-12-19")
         self.assertEqual((start.date().isoformat(),end.date().isoformat()),("2026-12-01","2027-01-01"))
         self.assertEqual(bounds("daily","2026-12-19")[0].utcoffset().total_seconds(),10800)
+
+    def test_statement_import_requires_explicit_labels_and_complete_rows(self):
+        result = list(read_statements(
+            "date,provider_slug,amount,currency,reference\n2026-12-19,deepseek-flash,1.000034,USD,invoice-001"
+        ))
+        self.assertEqual(result[0]["kind"],"statement")
+        self.assertEqual(result[0]["amount"],"1.000034")
+        with self.assertRaises(ValueError):
+            list(read_statements("date,amount\n2026-12-19,1.00"))
+        with self.assertRaises(ValueError):
+            list(read_statements("date,provider_slug,amount,currency,reference\n2026-12-19,deepseek-flash,1,USD"))
 
     def test_statement_overrides_rated_without_double_count(self):
         rows = [

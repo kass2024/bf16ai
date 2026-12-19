@@ -2,6 +2,7 @@
   <h2>Financial management</h2>
   <p>Reporting dates use Nairobi time. Provider-confirmed charges take precedence over usage-rated costs. Testing wallet credits are shown separately from cash deposits and earned revenue.</p>
   <form id="finance-report" class="fields">
+    <label>Report scope<select name="scope"><option value="">Current operating mode</option><option value="testing">Testing</option><option value="commercial">Commercial</option></select></label>
     <label>Period<select name="period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
     <label>Report date<input name="date" type="date"></label>
     <button type="submit">Run report</button>
@@ -67,6 +68,13 @@
       <label>Unique provider or invoice reference<input name="reference" required maxlength="160"></label>
       <button type="submit">Record verified amount</button>
     </form>
+    <form id="finance-statements">
+      <label>Import statement CSV
+        <textarea name="csv" rows="5" required placeholder="date,provider_slug,amount,currency,reference"></textarea>
+      </label>
+      <button type="submit">Import statement totals</button>
+    </form>
+    <div id="finance-reconciliation"></div>
   </details>
 
   <details>

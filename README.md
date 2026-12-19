@@ -7,6 +7,7 @@ FlashAPI is an OpenAI-compatible API reseller project for Kenya. The AlmaLinux 9
 - [Deployment guide](DEPLOYMENT.md)
 - [Operating requirements](REQUIREMENTS.md)
 - [Administrator guide](ADMIN_GUIDE.md)
+- [Financial management](FINANCE_GUIDE.md)
 - [Architecture](ARCHITECTURE.md)
 - [Server inventory](SERVER_INVENTORY.md)
 - [Production audit](PRODUCTION_AUDIT.md)

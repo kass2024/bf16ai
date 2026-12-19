@@ -8,6 +8,8 @@ In **AI providers and model pricing**, choose **OpenAI-compatible HTTPS** and en
 
 Use a unique route slug and public model ID for each provider route. Editing resets its request allowance and suspends the route until the administrator reapplies pricing. Changing a provider host clears the old key unless you supply a replacement. A blank key retains the stored key when the base URL stays the same.
 
+Use [Financial management](FINANCE_GUIDE.md) for independently versioned rates, markup, operating expenses, reconciliation and cash-backed profit reports.
+
 ## Authorize a bounded technical test
 
 The local simulated model can exercise the full private customer flow without making a provider call. A standard API account can be used for private testing where its terms permit. For a billable test, obtain explicit approval first and enter the approval reference, maximum calls, and expiry under **Provider authorization**. The relay spends an allowance before each attempted request, including a failed connection, and blocks calls when the allowance expires or runs out. The staging relay caps requests to text chat and limits prompt and output size.
