@@ -1,10 +1,116 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Configure the FlashAPI OpenAI-compatible endpoint and stream your first response."><title>Developer documentation — FlashAPI</title><link rel="stylesheet" href="/flash-assets/style.css"></head>
-<body><header class="site-header"><div class="wrap nav"><a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><nav class="nav-links" aria-label="Main navigation"><a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/support">Support</a></nav></div></header><main class="wrap page"><h1>Developer documentation</h1><p>Use <code>https://bf16.tech/v1</code> as the base URL. Generate a model API key in your dashboard. The marketplace lists which model IDs your account can call.</p><section><h2>Stream a chat completion</h2><div class="code-panel"><pre><code>curl https://bf16.tech/v1/chat/completions \
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Configure the FlashAPI OpenAI-compatible endpoint, authenticate with your key and stream your first response.">
+  <title>Developer documentation — FlashAPI</title>
+  <link rel="stylesheet" href="/flash-assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/support">Support</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="signin" href="/login">Sign in</a>
+      <a class="button primary small" href="/register">Get started</a>
+    </div>
+  </div>
+</header>
+<main class="wrap page docs">
+  <div class="page-head">
+    <span class="pill">Developer docs</span>
+    <h1>API documentation</h1>
+    <p>Use <code>https://bf16.tech/v1</code> as the base URL. Create an API key in your <a href="/flashapi/wallet">customer console</a>. The published catalog lists which model IDs your account can call.</p>
+  </div>
+
+  <section>
+    <h2>Authentication</h2>
+    <p>Send your FlashAPI key as a bearer token. Keep keys in your secret store and use a separate key per application or environment so you can revoke one independently.</p>
+    <div class="code-panel"><pre><code>Authorization: Bearer $FLASHAPI_KEY</code></pre></div>
+  </section>
+
+  <section>
+    <h2>List available models</h2>
+    <div class="code-panel"><pre><code>curl https://bf16.tech/v1/models \
+  -H "Authorization: Bearer $FLASHAPI_KEY"</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Chat completions</h2>
+    <p>POST <code>/v1/chat/completions</code> accepts the OpenAI-compatible messages shape. Set <code>stream</code> to <code>true</code> for server-sent events.</p>
+    <div class="code-panel"><pre><code>curl https://bf16.tech/v1/chat/completions \
   -H "Authorization: Bearer $FLASHAPI_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-flash",
-    "messages": [{"role":"user","content":"Hello"}],
+    "messages": [
+      {"role": "user", "content": "Hello"}
+    ],
     "stream": true
-  }'</code></pre></div></section><section><h2>Authentication and limits</h2><p>Send your FlashAPI key as a bearer token. Check the dashboard for revoked keys, depleted balances and model restrictions. For HTTP 429, retry with exponential backoff and jitter.</p></section></main><footer class="foot"><div class="wrap"><span>FlashAPI</span><a href="/support">Support</a><a href="/status">Status</a><a href="/docs">Developer docs</a></div></footer></body></html>
+  }'</code></pre></div>
+    <p>Responses include a <code>usage</code> object with prompt, cached and completion tokens. Your wallet is debited per token at the published retail rates.</p>
+  </section>
+
+  <section>
+    <h2>SDKs</h2>
+    <p>Any OpenAI-compatible SDK works. Set the base URL to <code>https://bf16.tech/v1</code> and use your FlashAPI key.</p>
+    <div class="code-panel"><pre><code>from openai import OpenAI
+
+client = OpenAI(base_url="https://bf16.tech/v1", api_key="YOUR_FLASHAPI_KEY")
+reply = client.chat.completions.create(
+    model="deepseek-flash",
+    messages=[{"role": "user", "content": "Hello"}],
+)
+print(reply.choices[0].message.content)</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Errors and limits</h2>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>Status</th><th>Meaning</th><th>What to do</th></tr></thead>
+        <tbody>
+          <tr><td>401</td><td>Missing or invalid credentials</td><td>Check the key, expiry and whether it was revoked.</td></tr>
+          <tr><td>402</td><td>Insufficient wallet balance</td><td>Top up in the customer console.</td></tr>
+          <tr><td>403</td><td>Model not allowed for this key</td><td>Check the key's model restrictions and published catalog.</td></tr>
+          <tr><td>429</td><td>Rate or concurrency limit</td><td>Retry with exponential backoff and jitter.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Customer console operations</h2>
+    <p>The customer console signs in through the gateway and uses these operations endpoints:</p>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /flashapi/api/portal</code></td><td>Wallet balance, KES estimate, usage windows, per-model usage, recent requests.</td></tr>
+          <tr><td><code>GET /flashapi/api/keys</code></td><td>List your gateway API keys without secret values.</td></tr>
+          <tr><td><code>POST /flashapi/api/keys</code></td><td>Create a key with optional spending limit, expiry and allowed models.</td></tr>
+          <tr><td><code>POST /flashapi/api/keys/{id}/reveal</code></td><td>Reveal one key for copying.</td></tr>
+          <tr><td><code>DELETE /flashapi/api/keys/{id}</code></td><td>Revoke one key immediately.</td></tr>
+          <tr><td><code>GET /flashapi/api/catalog</code></td><td>Public published model IDs and retail prices.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="hint">Reference: <a href="https://api-docs.deepseek.com/api/deepseek-api/">DeepSeek API reference</a></p>
+</main>
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p></div>
+    <div><h4>Product</h4><a href="/pricing">Models &amp; pricing</a><a href="/docs">API docs</a><a href="/status">Status</a></div>
+    <div><h4>Account</h4><a href="/login">Sign in</a><a href="/register">Create account</a><a href="/flashapi/wallet">Customer console</a></div>
+    <div><h4>Support</h4><a href="/support">Support</a></div>
+  </div>
+  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+</footer>
+</body>
+</html>

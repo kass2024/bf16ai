@@ -1,12 +1,20 @@
 "use strict";
 
 const QUOTA_PER_USD = 500000;
-const STORAGE = "flashapi.customer.session";
+const STORAGE = "flashapi.session";
 const get = (id) => document.getElementById(id);
-const notice = (text) => { get("notice").textContent = text; };
+const notice = (text) => { const target = get("notice"); if (target) target.textContent = text; };
 let session;
 let state = { status: null, overview: null, keys: [] };
 let pollTimer;
+
+const VIEW_TITLES = {
+  overview: "Overview",
+  keys: "API keys",
+  usage: "Usage",
+  billing: "Wallet and payments",
+  models: "Models and pricing",
+};
 
 const usd = (value, digits = 6) => {
   const number = Number(value ?? 0);
@@ -24,7 +32,7 @@ const when = (iso) => {
 };
 
 async function json(path, body, identity = session, method) {
-  const headers = {};
+  const headers = { Accept: "application/json" };
   if (identity && identity.token) {
     headers.Authorization = "Bearer " + identity.token;
     headers["New-Api-User"] = String(identity.user);
@@ -44,7 +52,10 @@ async function json(path, body, identity = session, method) {
 function table(target, headings, rows, empty = "No records yet.") {
   if (!target) return;
   if (!rows.length) {
-    target.textContent = empty;
+    const message = document.createElement("p");
+    message.className = "empty";
+    message.textContent = empty;
+    target.replaceChildren(message);
     return;
   }
   const grid = document.createElement("table");
@@ -64,21 +75,24 @@ function table(target, headings, rows, empty = "No records yet.") {
       else cell.textContent = value ?? "—";
     }
   }
-  target.replaceChildren(grid);
+  const wrap = document.createElement("div");
+  wrap.className = "table-scroll";
+  wrap.append(grid);
+  target.replaceChildren(wrap);
 }
 
-function button(text, action, className) {
+function button(text, action, className = "small") {
   const control = document.createElement("button");
   control.type = "button";
   control.textContent = text;
-  if (className) control.className = className;
-  control.addEventListener("click", () => run(action, control));
+  control.className = className;
+  control.addEventListener("click", () => run(control, action));
   return control;
 }
 
 function badge(text, kind) {
   const span = document.createElement("span");
-  span.className = "state" + (kind ? " " + kind : "");
+  span.className = "badge" + (kind ? " " + kind : "");
   span.textContent = text;
   return span;
 }
@@ -98,7 +112,7 @@ function copy(value, label = "Copy") {
       area.remove();
     }
     notice("Copied to clipboard.");
-  }, "secondary");
+  }, "ghost small");
 }
 
 function saveSession() {
@@ -107,6 +121,7 @@ function saveSession() {
 
 function clearSession() {
   try { sessionStorage.removeItem(STORAGE); } catch (_error) { /* storage unavailable */ }
+  session = undefined;
 }
 
 function clearPoll() {
@@ -114,17 +129,13 @@ function clearPoll() {
   pollTimer = undefined;
 }
 
-function endSession() {
-  session = undefined;
+function signOut(redirect = true) {
   clearPoll();
   clearSession();
-  state = { status: null, overview: null, keys: [] };
-  get("workspace").hidden = true;
-  get("sign-in").hidden = false;
-  get("key-reveal").hidden = true;
+  if (redirect) location.replace("/flashapi/login?signedout=1");
 }
 
-async function run(action, trigger) {
+async function run(trigger, action) {
   notice("");
   if (trigger) trigger.disabled = true;
   try { await action(); } catch (error) { notice(error.message); }
@@ -137,9 +148,27 @@ function onForm(id, action) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
-    return run(() => action(values, form), event.submitter);
+    return run(event.submitter, () => action(values, form));
   });
 }
+
+function showView(name) {
+  if (!VIEW_TITLES[name]) name = "overview";
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.view === name);
+  });
+  document.querySelectorAll(".view").forEach((section) => {
+    section.hidden = section.id !== "view-" + name;
+  });
+  try { history.replaceState(null, "", "#" + name); } catch (_error) { /* history unavailable */ }
+}
+
+document.querySelectorAll(".nav-item").forEach((item) => {
+  item.addEventListener("click", () => showView(item.dataset.view));
+});
+document.querySelectorAll("[data-goto]").forEach((control) => {
+  control.addEventListener("click", () => showView(control.dataset.goto));
+});
 
 const ORDER_STATES = {
   pending: ["Awaiting payment", "warn"],
@@ -157,41 +186,47 @@ function orderHelp(method) {
   return "Complete the M-Pesa payment using the order ID as reference, keep the receipt, and the operator credits the wallet after verification.";
 }
 
+function kpi(label, value, detail, accent = false) {
+  const card = document.createElement("article");
+  card.className = "kpi";
+  const name = document.createElement("span");
+  name.className = "label";
+  name.textContent = label;
+  const strong = document.createElement("strong");
+  strong.textContent = value;
+  if (accent) strong.className = "accent";
+  card.append(name, strong);
+  if (detail) {
+    const small = document.createElement("small");
+    small.textContent = detail;
+    card.append(small);
+  }
+  return card;
+}
+
 function renderAccount(status, overview) {
   const balance = overview.balance;
   get("account-name").textContent = overview.username || status.username || "Customer";
   get("balance-usd").textContent = usd(balance.usd);
   get("balance-kes").textContent = balance.kes === null || balance.kes === undefined
-    ? "Exchange rate not configured"
-    : "≈ " + kes(balance.kes) + " at " + Number(balance.kes_per_usd).toLocaleString() + " KES/USD";
+    ? "Rate not configured"
+    : "≈ " + kes(balance.kes);
   get("rate-note").textContent = balance.kes_per_usd === null || balance.kes_per_usd === undefined
     ? ""
-    : "New deposits are quoted at the configured KES/USD rate.";
+    : "Deposits are quoted at " + Number(balance.kes_per_usd).toLocaleString() + " KES per USD.";
 
   const month = overview.usage.windows["30d"];
+  const today = overview.usage.windows["24h"];
   const tokens = Number(month.input_tokens) + Number(month.output_tokens);
   const activeKeys = state.keys.filter((key) => key.status === 1).length;
-  const metrics = [
-    ["Wallet balance", usd(balance.usd), balance.kes === null || balance.kes === undefined ? "Prepaid USD credit" : "≈ " + kes(balance.kes)],
-    ["Requests · 30 days", integer(month.requests), integer(month.measured_requests) + " with measured tokens"],
-    ["Wallet usage · 30 days", usd(month.spend_usd), "/ 24h: " + usd(overview.usage.windows["24h"].spend_usd)],
-    ["Tokens · 30 days", integer(tokens), "Input " + integer(month.input_tokens) + " · Output " + integer(month.output_tokens)],
-    ["API keys", integer(state.keys.length), integer(activeKeys) + " active"],
-  ];
-  const grid = get("metrics");
-  grid.replaceChildren(...metrics.map(([label, value, detail]) => {
-    const card = document.createElement("div");
-    card.className = "metric";
-    const name = document.createElement("span");
-    name.className = "label";
-    name.textContent = label;
-    const strong = document.createElement("strong");
-    strong.textContent = value;
-    const small = document.createElement("small");
-    small.textContent = detail;
-    card.append(name, strong, small);
-    return card;
-  }));
+  get("metrics").replaceChildren(
+    kpi("Wallet balance", usd(balance.usd), balance.kes === null || balance.kes === undefined ? "Prepaid USD credit" : "≈ " + kes(balance.kes), true),
+    kpi("Requests · 24 hours", integer(today.requests), "Wallet debit " + usd(today.spend_usd)),
+    kpi("Requests · 30 days", integer(month.requests), integer(month.measured_requests) + " with measured tokens"),
+    kpi("Usage · 30 days", usd(month.spend_usd), "Input " + integer(month.input_tokens) + " · Output " + integer(month.output_tokens)),
+    kpi("Tokens · 30 days", integer(tokens), "Cached input " + integer(month.cached_tokens)),
+    kpi("API keys", integer(state.keys.length), integer(activeKeys) + " active"),
+  );
 }
 
 function renderOrders(status) {
@@ -282,7 +317,7 @@ function renderKeys() {
           await json("/flashapi/api/keys/" + key.id, undefined, session, "DELETE");
           await refreshAll();
           notice("API key revoked.");
-        }, "danger"),
+        }, "danger small"),
       );
       return [
         key.name || "Unnamed key",
@@ -373,7 +408,7 @@ function renderUsage(overview) {
 
 function schedulePoll() {
   clearPoll();
-  if (!session || get("workspace").hidden) return;
+  if (!session) return;
   const waiting = (state.status.orders || []).some((order) => order.state === "pending"
     || order.state === "initiating" || order.state === "review");
   if (!waiting) return;
@@ -385,8 +420,8 @@ function schedulePoll() {
 async function refreshAll() {
   const status = await json("/flashapi/api/status");
   if (status.admin) {
-    endSession();
-    throw new Error("Use a customer account for the wallet console.");
+    location.replace("/flashapi/admin");
+    return;
   }
   const [overview, keyData] = await Promise.all([
     json("/flashapi/api/portal"),
@@ -395,8 +430,6 @@ async function refreshAll() {
   state.status = status;
   state.overview = overview;
   state.keys = keyData.items || [];
-  get("sign-in").hidden = true;
-  get("workspace").hidden = false;
   renderAccount(status, overview);
   renderOrders(status);
   renderCatalog(overview);
@@ -405,34 +438,15 @@ async function refreshAll() {
   schedulePoll();
 }
 
-onForm("sign-in", async ({ username, password }, form) => {
-  form.elements.password.value = "";
-  const { data } = await json("/api/user/login", { username, password }, null);
-  if (!data?.access_token || !data?.user?.id) {
-    throw new Error("Complete additional verification in the gateway dashboard, then use a console access token here.");
-  }
-  session = { token: data.access_token, user: data.user.id };
-  saveSession();
-  await refreshAll();
-});
-
-get("use-token").addEventListener("click", () => run(async () => {
-  const form = get("sign-in");
-  session = { token: form.elements.access_token.value.trim(), user: Number(form.elements.user_id.value) };
-  form.elements.access_token.value = "";
-  saveSession();
-  await refreshAll();
-}, get("use-token")));
-
-get("refresh").addEventListener("click", () => run(async () => {
+get("refresh").addEventListener("click", () => run(get("refresh"), async () => {
   await refreshAll();
   notice("Console refreshed.");
-}, get("refresh")));
+}));
 
-get("sign-out").addEventListener("click", () => run(async () => {
+get("sign-out").addEventListener("click", () => run(get("sign-out"), async () => {
   try { await json("/api/user/auth/logout", {}); }
-  finally { endSession(); }
-}, get("sign-out")));
+  finally { signOut(true); }
+}));
 
 onForm("purchase", async (values) => {
   values.units = Number(values.units);
@@ -469,7 +483,7 @@ keyForm.addEventListener("submit", (event) => {
     expires_in_days: expires ? Number(expires) : 0,
     models,
   };
-  return run(async () => {
+  return run(event.submitter, async () => {
     const created = await json("/flashapi/api/keys", payload);
     keyForm.elements.name.value = "";
     keyForm.elements.expires_in_days.value = "";
@@ -479,24 +493,24 @@ keyForm.addEventListener("submit", (event) => {
     await refreshAll();
     notice("API key \"" + created.name + "\" created.");
     await revealKey(created.id, created.name);
-  }, event.submitter);
+  });
 });
 
-async function restoreSession() {
+async function start() {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(STORAGE) || "null"); } catch (_error) { saved = null; }
-  if (saved && saved.token && saved.user) {
-    session = saved;
-    try {
-      await refreshAll();
-      return;
-    } catch (_error) {
-      session = undefined;
-      clearSession();
-    }
+  if (!saved || typeof saved.token !== "string" || !Number.isInteger(saved.user)) {
+    location.replace("/flashapi/login?next=" + encodeURIComponent(location.pathname));
+    return;
   }
-  get("sign-in").hidden = false;
-  get("workspace").hidden = true;
+  session = saved;
+  const hash = location.hash.replace(/^#/, "");
+  showView(VIEW_TITLES[hash] ? hash : "overview");
+  try {
+    await refreshAll();
+  } catch (error) {
+    notice(error.message);
+  }
 }
 
-restoreSession();
+start();

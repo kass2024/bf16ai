@@ -61,6 +61,12 @@ def current_quota(user):
 
 def main():
     assert request("/flashapi/api/status", expected=(401,))["error"]
+    login_page = request("/flashapi/login", raw=True)
+    assert b"Create account" in login_page and b"/flashapi/assets/login.js" in login_page
+    wallet_page = request("/flashapi/wallet", raw=True)
+    assert b"Customer console" in wallet_page and b'data-view="keys"' in wallet_page
+    admin_page = request("/flashapi/admin", raw=True)
+    assert b"data-view=\"finance\"" in admin_page and b"Financial management" in admin_page
     credentials = json.loads(Path("/root/.flashapi-admin.json").read_text())
     root = login(credentials)
     assert request(OPS + "/status", identity=root)["mode"] == "testing"

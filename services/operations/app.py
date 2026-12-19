@@ -109,6 +109,11 @@ def health():
     return jsonify(healthy=True, mode=MODE)
 
 
+@app.get("/flashapi/login")
+def login_page():
+    return render_template("login.html", mode=MODE)
+
+
 @app.get("/flashapi/admin")
 def admin_page():
     return render_template("console.html", admin=True, mode=MODE)

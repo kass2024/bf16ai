@@ -1,6 +1,71 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Support — FlashAPI</title><link rel="stylesheet" href="/flash-assets/style.css"></head>
-<body><header class="site-header"><div class="wrap nav"><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><nav class="nav-links" aria-label="Main navigation"><a href="/pricing">Models &amp; pricing</a><a href="/docs">API docs</a><a href="/status">Status</a></nav></div></header>
-<main class="wrap page"><h1>Support</h1><p>Private testers can contact the administrator who issued their account. The public support contact will be published before registration opens. For a model request, include the request ID, model, time, and error code. Keep API keys and passwords private.</p></main>
-<footer class="foot"><div class="wrap"><a href="/">FlashAPI</a></div></footer></body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FlashAPI support: account, API keys, wallet, payments and model requests.">
+  <title>Support — FlashAPI</title>
+  <link rel="stylesheet" href="/flash-assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/support">Support</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="signin" href="/login">Sign in</a>
+      <a class="button primary small" href="/register">Get started</a>
+    </div>
+  </div>
+</header>
+<main class="wrap page">
+  <div class="page-head">
+    <span class="pill">Help centre</span>
+    <h1>Support</h1>
+    <p>Questions about your account, API keys, wallet or model requests? Email <a href="mailto:info@bf16.tech">info@bf16.tech</a> and include the details below.</p>
+  </div>
+
+  <section>
+    <h2>Frequently asked questions</h2>
+    <div class="faq">
+      <article>
+        <h3>How do I fund my wallet?</h3>
+        <p>Open the <a href="/flashapi/wallet">customer console</a>, choose <strong>Wallet &amp; payments</strong> and create a deposit order. In testing mode orders use simulated payment or Daraja sandbox; in commercial mode pay with M-Pesa and keep the receipt.</p>
+      </article>
+      <article>
+        <h3>Where do I get an API key?</h3>
+        <p>In the customer console under <strong>API keys</strong>. Each key can have its own spending limit, expiry and allowed model list. Use a different key for each application.</p>
+      </article>
+      <article>
+        <h3>Why was my request rejected?</h3>
+        <p>A 401 means the key is invalid, expired or revoked. A 402 means the wallet balance or key limit is exhausted. A 403 means the model is not allowed for that key. A 429 means you should retry with backoff.</p>
+      </article>
+      <article>
+        <h3>What is the difference between USD and KES amounts?</h3>
+        <p>Your wallet and usage are billed in USD per million tokens. Deposit orders are quoted in Kenyan shillings using the wallet exchange rate fixed when the order is created.</p>
+      </article>
+      <article>
+        <h3>How do I report a missing payment credit?</h3>
+        <p>Email the M-Pesa receipt reference, the amount in KES and the payment time to <a href="mailto:info@bf16.tech">info@bf16.tech</a> before paying again. Keep your PIN and verification codes private.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel-note">
+    <h2>When you contact support</h2>
+    <p>Include the request ID, model, timestamp, key name and error code when the issue concerns an API request. Never send your full API key, password, M-Pesa PIN or verification codes.</p>
+  </section>
+</main>
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p></div>
+    <div><h4>Product</h4><a href="/pricing">Models &amp; pricing</a><a href="/docs">API docs</a><a href="/status">Status</a></div>
+    <div><h4>Account</h4><a href="/login">Sign in</a><a href="/register">Create account</a><a href="/flashapi/wallet">Customer console</a></div>
+    <div><h4>Support</h4><a href="/support">Support</a></div>
+  </div>
+  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+</footer>
+</body>
+</html>

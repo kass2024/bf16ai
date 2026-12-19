@@ -1,10 +1,10 @@
 # FlashAPI customer guide
 
-[bf16.tech](https://bf16.tech/) currently shows the product website, API documentation, model pricing, and service status. Public registration, payments, and model calls open after commercial launch. Private testers use their administrator-issued account through the authorized SSH tunnel. The customer console at `/flashapi/wallet` shows your prepaid balance, usage, payment orders, published model prices, and API keys in one place.
+[bf16.tech](https://bf16.tech/) shows the product website, API documentation, model pricing, and service status. The unified sign-in page at `/login` recognises both customer and administrator accounts and routes each to the right console. Public registration, payments, and model calls open after commercial launch. Private testers use their administrator-issued account through the authorized SSH tunnel. The customer console at `/flashapi/wallet` shows your prepaid balance, usage, payment orders, published model prices, and API keys in one place.
 
 ## 1. Create and secure your account
 
-Open the FlashAPI homepage and select **Create an account**. Choose a username and a unique password. Request a verification code, enter the code from your email, and complete registration. Sign in with your username and password. If the verification email is delayed, check your spam folder and confirm the address before requesting a new code. Use **Forgot password** on the sign-in page if you need to reset your password. After signing in, open your profile to manage your password, two-factor authentication, and active sessions. [Registration and login](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth).
+Open the FlashAPI homepage and select **Create an account**, or open `/register`. Choose a username and a unique password and create the account. Sign in at `/login` with the same username and password. If email verification is enabled for the deployment, enter the code from your email and complete verification. If the verification email is delayed, check your spam folder and confirm the address before requesting a new code. After signing in, open the gateway dashboard profile to manage your password, two-factor authentication, and active sessions. [Registration and login](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth).
 
 ## 2. Choose a model and fund your wallet
 

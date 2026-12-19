@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · FlashAPI</title>
+  <link rel="stylesheet" href="/flashapi/assets/ui.css">
+  <script src="/flashapi/assets/login.js" defer></script>
+</head>
+<body class="auth-body">
+<main class="auth">
+  <section class="auth-hero">
+    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <div>
+      <span class="badge ok">OpenAI-compatible gateway</span>
+      <h1>One API for <span>every AI model.</span></h1>
+      <p>Sign in once to manage your prepaid wallet, API keys, usage and payments. Administrators use the same sign-in and are taken to the operations console.</p>
+      <ul class="auth-points">
+        <li>Prepaid wallet with token-level billing in USD and KES.</li>
+        <li>API keys with spending limits, expiry and model restrictions.</li>
+        <li>Streaming chat completions through an OpenAI-compatible endpoint.</li>
+        <li>Real-time usage and payment history in one console.</li>
+      </ul>
+    </div>
+    <div class="auth-foot">
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">API docs</a>
+      <a href="/status">Status</a>
+      <a href="/support">Support</a>
+    </div>
+  </section>
+  <section class="auth-card">
+    <div class="auth-card-inner">
+      <p class="auth-mode"><span id="mode-badge" class="badge">{{ 'testing mode' if mode == 'testing' else 'commercial mode' }}</span></p>
+      <div class="auth-tabs" role="tablist" aria-label="Account">
+        <button id="tab-signin" type="button" role="tab" aria-selected="true" class="active">Sign in</button>
+        <button id="tab-signup" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <p id="notice" class="auth-notice" role="status" aria-live="polite"></p>
+
+      <form id="sign-in" class="auth-form">
+        <h2>Welcome back</h2>
+        <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in</button>
+        <details>
+          <summary>Use an existing console access token</summary>
+          <p class="hint">For accounts with extra verification, sign in once through the gateway dashboard and paste the access token here.</p>
+          <div class="fields">
+            <label>Account ID<input name="user_id" type="number" min="1"></label>
+            <label>Console access token<input name="access_token" type="password" autocomplete="off"></label>
+          </div>
+          <button id="use-token" type="button" class="ghost">Use access token</button>
+        </details>
+      </form>
+
+      <form id="sign-up" class="auth-form" hidden>
+        <h2>Create your account</h2>
+        <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
+        <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required minlength="8"></label>
+        <button type="submit">Create account</button>
+        <p class="hint">Registration creates a customer account with an empty prepaid wallet. Add credit in the console before sending requests.</p>
+      </form>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,10 +1,140 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="OpenAI-compatible AI gateway with prepaid billing in Kenyan shillings."><title>FlashAPI — AI API access</title><link rel="stylesheet" href="/flash-assets/style.css"></head>
-<body><header class="site-header"><div class="wrap nav"><a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><nav class="nav-links" aria-label="Main navigation"><a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/login">Sign in</a></nav></div></header><main class="wrap"><section class="hero"><div><h1>AI models. <span>One API.</span></h1><p>Use the tools you already know to call AI models through an OpenAI-compatible endpoint. Manage API keys and track token usage from one dashboard.</p><div class="actions"><a class="button primary" href="/register">Create an account</a><a class="button" href="/docs">Read the docs</a></div></div><div class="code-panel"><div>Streaming chat completion</div><pre><code>curl https://bf16.tech/v1/chat/completions \
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="OpenAI-compatible AI API gateway with prepaid billing in Kenyan shillings. One key for every model.">
+  <title>FlashAPI — AI models. One API.</title>
+  <link rel="stylesheet" href="/flash-assets/style.css">
+  <script src="/flash-assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">Docs</a>
+      <a href="/status">Status</a>
+      <a href="/support">Support</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="signin" href="/login">Sign in</a>
+      <a class="button primary small" href="/register">Get started</a>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="wrap hero">
+    <div>
+      <span class="pill">OpenAI-compatible · Prepaid in KES</span>
+      <h1>AI models. <span>One API.</span></h1>
+      <p>Call the latest AI models through one OpenAI-compatible endpoint. Create API keys with limits, track token usage and top up a prepaid wallet in Kenyan shillings.</p>
+      <div class="actions">
+        <a class="button primary" href="/register">Create an account</a>
+        <a class="button" href="/docs">Read the docs</a>
+      </div>
+      <ul class="hero-points">
+        <li>Streaming chat completions</li>
+        <li>Token-level usage metering</li>
+        <li>Wallet, payments and keys in one console</li>
+      </ul>
+    </div>
+    <div class="code-panel">
+      <div>Streaming chat completion</div>
+      <pre><code>curl https://bf16.tech/v1/chat/completions \
   -H "Authorization: Bearer $FLASHAPI_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-flash",
     "messages": [{"role":"user","content":"Hello"}],
     "stream": true
-  }'</code></pre></div></section><section class="resources"><h2>Build with FlashAPI</h2><div class="cards"><a class="card" href="/pricing"><strong>Model marketplace</strong><p>See available models and how usage is priced.</p></a><a class="card" href="/flashapi/wallet"><strong>Wallet and payments</strong><p>Manage your prepaid balance and review payment history.</p></a><a class="card" href="/docs"><strong>Developer docs</strong><p>Connect with curl or an OpenAI-compatible SDK.</p></a></div></section></main><footer class="foot"><div class="wrap"><span>FlashAPI</span><a href="/support">Support</a><a href="/status">Status</a><a href="/docs">Developer docs</a></div></footer></body></html>
+  }'</code></pre>
+    </div>
+  </section>
+
+  <section class="wrap resources">
+    <div class="section-head">
+      <div>
+        <span class="pill">Models</span>
+        <h2>Published models and live prices</h2>
+      </div>
+      <a class="button ghost small" href="/pricing">Full pricing</a>
+    </div>
+    <p class="section-lede">Prices are per 1 million tokens in USD, with a Kenyan shilling estimate at the current wallet rate.</p>
+    <div id="home-models" class="pricing-grid">
+      <p>Loading models…</p>
+    </div>
+    <p class="hint" id="home-rate"></p>
+  </section>
+
+  <section class="wrap resources">
+    <div class="section-head">
+      <div>
+        <span class="pill">Built for builders</span>
+        <h2>Everything you need to ship AI products</h2>
+      </div>
+    </div>
+    <div class="feature-grid">
+      <article class="feature"><h3>OpenAI-compatible</h3><p>Point any OpenAI SDK at <code>https://bf16.tech/v1</code> and use your FlashAPI key. No rewrites needed.</p></article>
+      <article class="feature"><h3>Prepaid wallet</h3><p>Top up in Kenyan shillings via M-Pesa. Spend from a USD balance with a fixed, visible exchange rate.</p></article>
+      <article class="feature"><h3>Granular API keys</h3><p>Create separate keys per app with spending limits, expiry dates and allowed model lists. Revoke instantly.</p></article>
+      <article class="feature"><h3>Token-level metering</h3><p>Input, cached input and output tokens are metered separately so you see the true cost of every request.</p></article>
+      <article class="feature"><h3>Streaming first</h3><p>Server-sent events work out of the box, with usage reported at the end of every stream.</p></article>
+      <article class="feature"><h3>Live usage analytics</h3><p>Track requests, tokens and wallet debits across 24 hours, 7 days and 30 days, by model and by key.</p></article>
+    </div>
+  </section>
+
+  <section class="wrap resources">
+    <div class="section-head">
+      <div>
+        <span class="pill">How it works</span>
+        <h2>From sign-up to first response in minutes</h2>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><span class="step-number">1</span><h3>Create your account</h3><p>Sign up with a username and password. Your wallet starts at zero with no surprise charges.</p></li>
+      <li><span class="step-number">2</span><h3>Add credit and create a key</h3><p>Top up from the wallet console, then create an API key with an optional spending limit and model restrictions.</p></li>
+      <li><span class="step-number">3</span><h3>Call any published model</h3><p>Send requests to <code>/v1/chat/completions</code> and watch usage and balance update in real time.</p></li>
+    </ol>
+  </section>
+
+  <section class="wrap cta-band">
+    <div>
+      <h2>Start building with FlashAPI today</h2>
+      <p>One endpoint, one wallet, one console. Pay only for what you use.</p>
+    </div>
+    <div class="actions">
+      <a class="button primary" href="/register">Create an account</a>
+      <a class="button" href="/pricing">See pricing</a>
+    </div>
+  </section>
+</main>
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+      <p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p>
+    </div>
+    <div>
+      <h4>Product</h4>
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">API docs</a>
+      <a href="/status">Status</a>
+    </div>
+    <div>
+      <h4>Account</h4>
+      <a href="/login">Sign in</a>
+      <a href="/register">Create account</a>
+      <a href="/flashapi/wallet">Customer console</a>
+    </div>
+    <div>
+      <h4>Support</h4>
+      <a href="/support">Support</a>
+      <a href="/docs">Developer docs</a>
+    </div>
+  </div>
+  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+</footer>
+</body>
+</html>

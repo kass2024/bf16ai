@@ -3,122 +3,154 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ 'Operations' if admin else 'Wallet' }} · FlashAPI</title>
-  <link rel="stylesheet" href="/flashapi/assets/console.css">
+  <title>Operations · FlashAPI</title>
+  <link rel="stylesheet" href="/flashapi/assets/ui.css">
   <script src="/flashapi/assets/console.js" defer></script>
   {% if admin %}<script src="/flashapi/assets/finance.js" defer></script>{% endif %}
 </head>
-<body data-admin="{{ 'true' if admin else 'false' }}" data-mode="{{ mode }}">
-<header><a href="/">FlashAPI</a><nav><a href="/dashboard">Dashboard</a><a href="/docs">API docs</a></nav></header>
-<main>
-  <h1>{{ 'Operations' if admin else 'Wallet and payments' }}</h1>
-  <p id="mode">{{ 'Testing mode' if mode == 'testing' else 'Commercial mode' }}</p>
-  <form id="sign-in" class="panel">
-    <h2>Sign in to FlashAPI</h2>
-    <label>Username<input name="username" autocomplete="username" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit">Sign in</button>
-    <details>
-      <summary>Use an existing console access token</summary>
-      <label>Account ID<input name="user_id" type="number" min="1"></label>
-      <label>Console access token<input name="access_token" type="password" autocomplete="off"></label>
-      <button id="use-token" type="button">Use access token</button>
-    </details>
-  </form>
-  <p id="notice" role="status" aria-live="polite"></p>
-  <div id="workspace" hidden>
-    <p id="account"></p>
-    <button id="refresh" type="button">Refresh</button>
-    <button id="sign-out" type="button">Sign out</button>
-{% if admin %}
-    <p><a href="/dashboard/users">Manage customers in the gateway</a></p>
-    {% include "finance.html" %}
-    <section class="panel">
-      <h2>AI providers and model pricing</h2>
-      <p>Save the upstream connection and prices, then apply the model to the gateway. Enter prices in USD per million tokens.</p>
-      <form id="provider" class="fields">
-        <label>Route slug<input name="slug" placeholder="deepseek-flash" required></label>
-        <label>Provider name<input name="display_name" placeholder="DeepSeek" required></label>
-        <label>Type<select name="kind"><option value="openai">OpenAI-compatible HTTPS</option>{% if mode == 'testing' %}<option value="fixture">Local simulated provider</option>{% endif %}</select></label>
-        <label>Provider base URL<input name="base_url" type="url" placeholder="https://api.deepseek.com"></label>
-        <label>Upstream API key<input name="api_key" type="password" autocomplete="new-password"></label>
-        <label>Public model identifier<input name="model" placeholder="deepseek-flash" required></label>
-        <label>Upstream model identifier<input name="upstream_model" placeholder="deepseek-flash" required></label>
-        <label>Wholesale input<input name="wholesale_input" type="number" min="0" step="any" required></label>
-        <label>Wholesale cached input<input name="wholesale_cached" type="number" min="0" step="any" required></label>
-        <label>Wholesale output<input name="wholesale_output" type="number" min="0" step="any" required></label>
-        <label>Retail input<input name="retail_input" type="number" min="0.000001" step="any" required></label>
-        <label>Retail cached input<input name="retail_cached" type="number" min="0" step="any" required></label>
-        <label>Retail output<input name="retail_output" type="number" min="0.000001" step="any" required></label>
-        <button type="submit">Save provider</button>
-      </form>
-      <div id="providers"></div>
-    </section>
-    <section class="panel">
-      <h2>Provider authorization</h2>
-      <form id="authorization" class="fields">
-        <label>Provider slug<input name="slug" required></label>
-        <label>Action<select name="action"><option value="spend">Approve a limited number of billable requests</option><option value="commercial">Record commercial permission</option><option value="revoke">Revoke authorizations</option></select></label>
-        <label>Approval or permission reference<input name="reference" maxlength="120"></label>
-        <label>Maximum requests<input name="requests" type="number" min="1" max="1000" value="1"></label>
-        <label>Expires after minutes<input name="minutes" type="number" min="1" max="180" value="15"></label>
-        <label class="check"><input name="accept_charges" type="checkbox">I approve charges for this request allowance</label>
-        <button type="submit">Save authorization</button>
-      </form>
-    </section>
-    <section class="panel">
-      <h2>Commercial access</h2>
-      <p id="commercial-state"></p>
+<body class="app" data-admin="true" data-mode="{{ mode }}">
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <p class="side-label eyebrow">Operations</p>
+    <nav class="side-nav" aria-label="Operations navigation">
+      <button type="button" class="nav-item active" data-view="overview">Overview</button>
+      <button type="button" class="nav-item" data-view="providers">Models &amp; providers</button>
+      <button type="button" class="nav-item" data-view="authorization">Authorizations</button>
+      <button type="button" class="nav-item" data-view="payments">Payments</button>
+      <button type="button" class="nav-item" data-view="commercial">Commercial</button>
+      <button type="button" class="nav-item" data-view="finance">Finance</button>
+    </nav>
+    <div class="side-foot">
+      <span class="badge">{{ mode }} mode</span>
+      <a href="/dashboard/users">Gateway users</a>
+      <a href="/dashboard">Gateway dashboard</a>
+      <a href="/docs">API docs</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">FlashAPI operations</p>
+        <h1 id="page-title">Overview</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="user-chip" id="account">Not signed in</span>
+        <button id="refresh" type="button" class="ghost">Refresh</button>
+        <button id="sign-out" type="button" class="ghost">Sign out</button>
+      </div>
+    </header>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <main class="content">
+      <section id="view-overview" class="view">
+        <div id="overview-metrics" class="kpi-grid"></div>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Provider activity over the last seven days</h2>
+            <span class="hint">Costs are estimated from saved rates and provider-reported usage.</span>
+          </div>
+          <p>Retail totals use list prices. Billed quota comes from the gateway billing logs.</p>
+          <div id="analytics"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Recent payment orders</h2><span class="hint">Newest first</span></div>
+          <div id="overview-orders"></div>
+        </section>
+      </section>
+
+      <section id="view-providers" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Add or edit an AI provider</h2>
+            <span class="hint">Enter prices in USD per million tokens.</span>
+          </div>
+          <p>Save the upstream connection and prices, then apply the model to the gateway so the relay accepts it.</p>
+          <form id="provider" class="fields">
+            <label>Route slug<input name="slug" placeholder="deepseek-flash" required></label>
+            <label>Provider name<input name="display_name" placeholder="DeepSeek" required></label>
+            <label>Type<select name="kind"><option value="openai">OpenAI-compatible HTTPS</option>{% if mode == 'testing' %}<option value="fixture">Local simulated provider</option>{% endif %}</select></label>
+            <label>Provider base URL<input name="base_url" type="url" placeholder="https://api.deepseek.com"></label>
+            <label>Upstream API key<input name="api_key" type="password" autocomplete="new-password"></label>
+            <label>Public model identifier<input name="model" placeholder="deepseek-flash" required></label>
+            <label>Upstream model identifier<input name="upstream_model" placeholder="deepseek-flash" required></label>
+            <label>Wholesale input<input name="wholesale_input" type="number" min="0" step="any" required></label>
+            <label>Wholesale cached input<input name="wholesale_cached" type="number" min="0" step="any" required></label>
+            <label>Wholesale output<input name="wholesale_output" type="number" min="0" step="any" required></label>
+            <label>Retail input<input name="retail_input" type="number" min="0.000001" step="any" required></label>
+            <label>Retail cached input<input name="retail_cached" type="number" min="0" step="any" required></label>
+            <label>Retail output<input name="retail_output" type="number" min="0.000001" step="any" required></label>
+            <button type="submit">Save provider</button>
+          </form>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Configured routes</h2><span class="hint">Apply pricing to publish a model for customers.</span></div>
+          <div id="providers"></div>
+        </section>
+      </section>
+
+      <section id="view-authorization" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Provider authorization</h2></div>
+          <p>Approve a bounded number of billable requests before the relay may call an external provider, or record commercial permission. The relay spends one allowance per attempted request.</p>
+          <form id="authorization" class="fields">
+            <label>Provider slug<input name="slug" required></label>
+            <label>Action<select name="action"><option value="spend">Approve a limited number of billable requests</option><option value="commercial">Record commercial permission</option><option value="revoke">Revoke authorizations</option></select></label>
+            <label>Approval or permission reference<input name="reference" maxlength="120"></label>
+            <label>Maximum requests<input name="requests" type="number" min="1" max="1000" value="1"></label>
+            <label>Expires after minutes<input name="minutes" type="number" min="1" max="180" value="15"></label>
+            <label class="check"><input name="accept_charges" type="checkbox">I approve charges for this request allowance</label>
+            <button type="submit">Save authorization</button>
+          </form>
+        </section>
+      </section>
+
+      <section id="view-payments" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Payments and reconciliation</h2></div>
+          <p>Verify a merchant receipt and credit the native wallet. Simulation orders are credited with a synthetic receipt.</p>
+          <h3>Verify and credit</h3>
+          <form id="settlement" class="fields">
+            <label>Order ID<input name="order_id" required></label>
+            <label>Verified M-Pesa receipt<input name="receipt"></label>
+            <label>Merchant statement reference<input name="evidence"></label>
+            <button type="submit">Verify and credit wallet</button>
+          </form>
+          <h3>Record a completed refund</h3>
+          <form id="refund" class="fields">
+            <label>Credited order ID<input name="order_id" required></label>
+            <label>Verified refund and wallet adjustment reference<input name="reference" required></label>
+            <button type="submit">Record completed refund</button>
+          </form>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Payment orders</h2><span class="hint">Testing and commercial data are separated by mode.</span></div>
+          <div id="orders"></div>
+        </section>
+      </section>
+
+      <section id="view-commercial" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Commercial access</h2></div>
+          <p id="commercial-state"></p>
 {% if mode == 'commercial' %}
-      <form id="commercial" class="fields">
-        <label>Action<select name="action"><option value="enable">Open commercial access</option><option value="close">Close commercial access</option></select></label>
-        <label>Launch approval reference<input name="reference" maxlength="120"></label>
-        <label class="check"><input name="confirm_commercial" type="checkbox">I confirm the commercial permissions and launch tests</label>
-        <label class="check"><input name="confirm_payments" type="checkbox">I authorize the configured live payment flow</label>
-        <button type="submit">Apply launch setting</button>
-      </form>
+          <form id="commercial" class="fields">
+            <label>Action<select name="action"><option value="enable">Open commercial access</option><option value="close">Close commercial access</option></select></label>
+            <label>Launch approval reference<input name="reference" maxlength="120"></label>
+            <label class="check"><input name="confirm_commercial" type="checkbox">I confirm the commercial permissions and launch tests</label>
+            <label class="check"><input name="confirm_payments" type="checkbox">I authorize the configured live payment flow</label>
+            <button type="submit">Apply launch setting</button>
+          </form>
 {% else %}
-      <p>Commercial activation requires the separate commercial deployment.</p>
+          <p>Commercial activation requires the separate commercial deployment. Record a provider's commercial permission and apply its pricing first.</p>
 {% endif %}
-    </section>
-    <section class="panel">
-      <h2>Payments and reconciliation</h2>
-      <form id="settlement" class="fields">
-        <label>Order ID<input name="order_id" required></label>
-        <label>Verified M-Pesa receipt<input name="receipt"></label>
-        <label>Merchant statement reference<input name="evidence"></label>
-        <button type="submit">Verify and credit wallet</button>
-      </form>
-      <form id="refund" class="fields">
-        <label>Credited order ID<input name="order_id" required></label>
-        <label>Verified refund and wallet adjustment reference<input name="reference" required></label>
-        <button type="submit">Record completed refund</button>
-      </form>
-      <div id="orders"></div>
-    </section>
-    <section class="panel">
-      <h2>Provider activity over the last seven days</h2>
-      <p>Costs are estimated from the saved rates and usage reported by the provider. Retail totals use list prices.</p>
-      <div id="analytics"></div>
-    </section>
-{% else %}
-    <p><a href="/dashboard">Back to API keys and usage</a></p>
-    <section class="panel">
-      <h2>Add credit</h2>
-      <form id="purchase" class="fields">
-        <label>Wallet credit in USD<select name="units"><option value="1">1</option><option value="5">5</option><option value="10">10</option></select></label>
-        <label>Payment method<select name="method">{% if mode == 'testing' %}<option value="simulated">Simulated payment</option><option value="daraja">Daraja sandbox</option>{% else %}<option value="daraja">M-Pesa prompt</option><option value="manual">Manual M-Pesa reconciliation</option>{% endif %}</select></label>
-        <button type="submit">Create order</button>
-      </form>
-      <form id="initiate" class="fields">
-        <label>Order ID<input name="order_id" required></label>
-        <label>Safaricom number<input name="mobile" inputmode="numeric" placeholder="2547…" required></label>
-        <button type="submit">Request M-Pesa prompt</button>
-      </form>
-    </section>
-    <section class="panel"><h2>Payment history</h2><div id="orders"></div></section>
-{% endif %}
+        </section>
+      </section>
+
+      <section id="view-finance" class="view" hidden>
+        {% include "finance.html" %}
+      </section>
+    </main>
   </div>
-</main>
+</div>
 </body>
 </html>

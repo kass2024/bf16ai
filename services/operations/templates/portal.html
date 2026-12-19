@@ -4,132 +4,155 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Customer console · FlashAPI</title>
-  <link rel="stylesheet" href="/flashapi/assets/portal.css">
+  <link rel="stylesheet" href="/flashapi/assets/ui.css">
   <script src="/flashapi/assets/portal.js" defer></script>
 </head>
-<body data-mode="{{ mode }}">
-<header>
-  <a href="/">FlashAPI</a>
-  <nav>
-    <a href="/pricing">Models &amp; pricing</a>
-    <a href="/docs">API docs</a>
-    <a href="/dashboard">Gateway dashboard</a>
-  </nav>
-</header>
-<main>
-  <h1>Customer console</h1>
-  <p id="mode">{{ 'Testing mode' if mode == 'testing' else 'Commercial mode' }}</p>
-  <form id="sign-in" class="panel narrow">
-    <h2>Sign in to FlashAPI</h2>
-    <label>Username<input name="username" autocomplete="username" required></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <button type="submit">Sign in</button>
-    <details>
-      <summary>Use an existing console access token</summary>
-      <label>Account ID<input name="user_id" type="number" min="1"></label>
-      <label>Console access token<input name="access_token" type="password" autocomplete="off"></label>
-      <button id="use-token" type="button">Use access token</button>
-    </details>
-  </form>
-  <p id="notice" role="status" aria-live="polite"></p>
-  <div id="workspace" hidden>
-    <section class="panel account-bar">
+<body class="app" data-mode="{{ mode }}">
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <p class="side-label eyebrow">Customer console</p>
+    <nav class="side-nav" aria-label="Customer navigation">
+      <button type="button" class="nav-item active" data-view="overview">Overview</button>
+      <button type="button" class="nav-item" data-view="keys">API keys</button>
+      <button type="button" class="nav-item" data-view="usage">Usage</button>
+      <button type="button" class="nav-item" data-view="billing">Wallet &amp; payments</button>
+      <button type="button" class="nav-item" data-view="models">Models &amp; pricing</button>
+    </nav>
+    <div class="side-foot">
+      <span class="badge">{{ mode }} mode</span>
+      <a href="/dashboard">Gateway dashboard</a>
+      <a href="/docs">API docs</a>
+      <a href="/pricing">Public pricing</a>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
       <div>
         <p class="eyebrow">Signed in as</p>
-        <strong id="account-name"></strong>
+        <h1 id="account-name">Customer</h1>
       </div>
-      <div class="balance">
-        <span class="eyebrow">Wallet balance</span>
-        <strong id="balance-usd"></strong>
-        <span id="balance-kes"></span>
+      <div class="topbar-actions">
+        <span class="balance-chip" title="Prepaid wallet balance">
+          <span class="eyebrow">Balance</span>
+          <strong id="balance-usd">—</strong>
+          <span id="balance-kes"></span>
+        </span>
+        <button id="refresh" type="button" class="ghost">Refresh</button>
+        <button id="sign-out" type="button" class="ghost">Sign out</button>
       </div>
-      <div class="account-actions">
-        <button id="refresh" type="button">Refresh</button>
-        <button id="sign-out" type="button" class="secondary">Sign out</button>
-      </div>
-    </section>
+    </header>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <main class="content">
+      <section id="view-overview" class="view">
+        <div id="metrics" class="kpi-grid" aria-label="Account overview"></div>
+        <section class="panel">
+          <div class="panel-head"><h2>Quick actions</h2></div>
+          <div class="quick-actions">
+            <button type="button" data-goto="keys">Create an API key</button>
+            <button type="button" class="ghost" data-goto="billing">Add credit</button>
+            <a class="button ghost" href="/docs">Read API docs</a>
+            <a class="button ghost" href="/pricing">Compare models</a>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Recent requests</h2>
+            <span class="hint">Latest gateway billing records for your account.</span>
+          </div>
+          <div id="usage-recent"></div>
+        </section>
+      </section>
 
-    <div id="metrics" class="metrics" aria-label="Account overview"></div>
+      <section id="view-keys" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Create an API key</h2>
+            <span class="hint">Keys are issued by the FlashAPI gateway. Reveal a key only when you need to copy it.</span>
+          </div>
+          <form id="key-create" class="fields">
+            <label>Key name<input name="name" maxlength="40" placeholder="Production backend" required></label>
+            <label>Spending limit in USD<input name="limit_usd" type="number" min="0.01" max="10000" step="0.01" value="5"></label>
+            <label class="check"><input name="unlimited_quota" type="checkbox">No spending limit</label>
+            <label>Expires in days<input name="expires_in_days" type="number" min="1" max="3650" placeholder="Never"></label>
+            <div class="model-picker">
+              <span>Allowed models (none selected means every published model)</span>
+              <div id="key-models" class="checks"></div>
+            </div>
+            <button type="submit">Create API key</button>
+          </form>
+          <div id="key-reveal" class="reveal" hidden></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Your API keys</h2><span class="hint">Revoking a key takes effect immediately.</span></div>
+          <div id="keys"></div>
+        </section>
+      </section>
 
-    <section class="panel">
-      <div class="section-head">
-        <h2>Add credit</h2>
-        <span id="rate-note" class="hint"></span>
-      </div>
-      <form id="purchase" class="fields">
-        <label>Wallet credit in USD
-          <select name="units">
-            <option value="1">1</option>
-            <option value="5">5</option>
-            <option value="10">10</option>
-          </select>
-        </label>
-        <label>Payment method
-          <select name="method">
+      <section id="view-usage" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Usage</h2>
+            <span class="hint">Recorded from gateway billing logs. Token counts appear when upstream usage was measured.</span>
+          </div>
+          <div id="usage-summary"></div>
+          <h3>By model (last 30 days)</h3>
+          <div id="usage-models"></div>
+        </section>
+      </section>
+
+      <section id="view-billing" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Add credit</h2>
+            <span id="rate-note" class="hint"></span>
+          </div>
+          <form id="purchase" class="fields">
+            <label>Wallet credit in USD
+              <select name="units">
+                <option value="1">1</option>
+                <option value="5">5</option>
+                <option value="10">10</option>
+              </select>
+            </label>
+            <label>Payment method
+              <select name="method">
 {% if mode == 'testing' %}
-            <option value="simulated">Simulated payment</option>
-            <option value="daraja">Daraja sandbox</option>
+                <option value="simulated">Simulated payment</option>
+                <option value="daraja">Daraja sandbox</option>
 {% else %}
-            <option value="daraja">M-Pesa prompt</option>
-            <option value="manual">Manual M-Pesa reconciliation</option>
+                <option value="daraja">M-Pesa prompt</option>
+                <option value="manual">Manual M-Pesa reconciliation</option>
 {% endif %}
-          </select>
-        </label>
-        <button type="submit">Create order</button>
-      </form>
-      <p id="order-help" class="hint"></p>
-      <form id="initiate" class="fields">
-        <label>Order ID<input name="order_id" required></label>
-        <label>Safaricom number<input name="mobile" inputmode="numeric" placeholder="2547…" required></label>
-        <button type="submit">Request M-Pesa prompt</button>
-      </form>
-    </section>
+              </select>
+            </label>
+            <button type="submit">Create order</button>
+          </form>
+          <p id="order-help" class="hint"></p>
+          <h3>Request an M-Pesa prompt</h3>
+          <form id="initiate" class="fields">
+            <label>Order ID<input name="order_id" required></label>
+            <label>Safaricom number<input name="mobile" inputmode="numeric" placeholder="2547…" required></label>
+            <button type="submit">Request M-Pesa prompt</button>
+          </form>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Payment history</h2></div>
+          <div id="orders"></div>
+        </section>
+      </section>
 
-    <section class="panel">
-      <div class="section-head">
-        <h2>API keys</h2>
-        <span class="hint">Keys are issued by the FlashAPI gateway. Reveal a key only when you need to copy it.</span>
-      </div>
-      <form id="key-create" class="fields">
-        <label>Key name<input name="name" maxlength="40" placeholder="Production backend" required></label>
-        <label>Spending limit in USD<input name="limit_usd" type="number" min="0.01" max="10000" step="0.01" value="5"></label>
-        <label class="check"><input name="unlimited_quota" type="checkbox">No spending limit</label>
-        <label>Expires in days<input name="expires_in_days" type="number" min="1" max="3650" placeholder="Never"></label>
-        <div class="model-picker">
-          <span>Allowed models (none selected means every published model)</span>
-          <div id="key-models" class="checks"></div>
-        </div>
-        <button type="submit">Create API key</button>
-      </form>
-      <div id="key-reveal" class="reveal" hidden></div>
-      <div id="keys"></div>
-    </section>
-
-    <section class="panel">
-      <div class="section-head">
-        <h2>Usage</h2>
-        <span class="hint">Recorded from gateway billing logs. Token counts appear when upstream usage was measured.</span>
-      </div>
-      <div id="usage-summary"></div>
-      <h3>By model (last 30 days)</h3>
-      <div id="usage-models"></div>
-      <h3>Recent requests</h3>
-      <div id="usage-recent"></div>
-    </section>
-
-    <section class="panel">
-      <div class="section-head">
-        <h2>Models and pricing</h2>
-        <span id="catalog-note" class="hint"></span>
-      </div>
-      <div id="catalog"></div>
-    </section>
-
-    <section class="panel">
-      <h2>Payment history</h2>
-      <div id="orders"></div>
-    </section>
+      <section id="view-models" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Models and pricing</h2>
+            <span id="catalog-note" class="hint"></span>
+          </div>
+          <div id="catalog"></div>
+        </section>
+      </section>
+    </main>
   </div>
-</main>
+</div>
 </body>
 </html>

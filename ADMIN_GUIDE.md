@@ -1,6 +1,8 @@
 # Administrator guide
 
-The application administrator is `flashadmin`. Use the local SSH tunnel from [Deployment](DEPLOYMENT.md), then open `http://localhost:8008/admin`. Sign in with your FlashAPI administrator account. If the account requires an additional verification step, sign in through the native dashboard and use a console access token that can view your account and perform the requested administration. Keep both credentials private.
+The application administrator is `flashadmin`. Use the local SSH tunnel from [Deployment](DEPLOYMENT.md), then open `http://localhost:8008/admin`. The unified sign-in page opens; sign in with your FlashAPI administrator account and the same page detects the administrator role and opens the operations console. If the account requires an additional verification step, sign in through the native dashboard and use a console access token that can view your account and perform the requested administration. Keep both credentials private.
+
+The operations console is an app shell with sidebar views: **Overview** (published models, approved requests, pending orders, seven-day activity and recent orders), **Models & providers**, **Authorizations**, **Payments**, **Commercial** and **Finance**. The finance view embeds the full [financial management](FINANCE_GUIDE.md) report, rate revisions, FX, calendar, expenses and reconciliation. The sidebar also links to the native gateway dashboard and users page.
 
 ## Configure an upstream provider
 
@@ -18,7 +20,7 @@ The separate commercial permission field concerns paid access by customers. It i
 
 ## Manage customers and payments
 
-Use **Manage customers in the gateway** for users, token restrictions and native usage logs. Customers use the customer console at `http://localhost:8008/flashapi/wallet` through the tunnel (or `https://bf16.tech/flashapi/wallet` after launch) to view their balance, usage, payments, published prices, and to create, reveal and revoke their own API keys. For a simulated order, obtain its order ID from the payment history and select **Verify and credit wallet** in the operations console. A successful settlement appears in the native wallet. Keep test payments within testing mode.
+Use **Gateway users** in the sidebar for users, token restrictions and native usage logs. Customers use the customer console at `http://localhost:8008/flashapi/wallet` through the tunnel (or `https://bf16.tech/flashapi/wallet` after launch) to view their balance, usage, payments and published prices, and to create, reveal and revoke their own API keys. For a simulated order, obtain its order ID from the payment history and select **Verify and credit wallet** in the operations console **Payments** view. A successful settlement appears in the native wallet. Keep test payments within testing mode.
 
 For a real M-Pesa receipt, follow [Payments and reconciliation](PAYMENT_INTEGRATION.md). **Record completed refund** is an audit action for an independently reconciled refund and wallet adjustment. The command does not pay out funds or reverse wallet quota.
 
