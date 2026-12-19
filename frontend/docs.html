@@ -41,7 +41,7 @@
 
   <section>
     <h2>Chat completions</h2>
-    <p>POST <code>/v1/chat/completions</code> accepts the OpenAI-compatible messages shape. Set <code>stream</code> to <code>true</code> for server-sent events.</p>
+    <p>POST <code>/v1/chat/completions</code> accepts the OpenAI-compatible messages shape. Set <code>stream</code> to <code>true</code> for server-sent events; every stream ends with <code>data: [DONE]</code>.</p>
     <div class="code-panel"><pre><code>curl https://bf16.tech/v1/chat/completions \
   -H "Authorization: Bearer $FLASHAPI_KEY" \
   -H "Content-Type: application/json" \
@@ -53,6 +53,84 @@
     "stream": true
   }'</code></pre></div>
     <p>Responses include a <code>usage</code> object with prompt, cached and completion tokens. Your wallet is debited per token at the published retail rates.</p>
+  </section>
+
+  <section>
+    <h2>Thinking mode and reasoning</h2>
+    <p>Enable or disable thinking with <code>thinking</code> and control effort with <code>reasoning_effort</code> (<code>none</code>, <code>low</code>, <code>high</code>, <code>max</code>). The chain of thought is returned in <code>reasoning_content</code> and streamed as deltas.</p>
+    <div class="code-panel"><pre><code>{
+  "model": "deepseek-flash",
+  "messages": [{"role": "user", "content": "9.11 and 9.8, which is greater?"}],
+  "thinking": {"type": "enabled"},
+  "reasoning_effort": "high"
+}</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Structured JSON output</h2>
+    <p>Set <code>response_format</code> to <code>{"type": "json_object"}</code> and mention JSON in a system or user message. The model returns valid JSON text in <code>message.content</code>.</p>
+    <div class="code-panel"><pre><code>{
+  "model": "deepseek-flash",
+  "messages": [
+    {"role": "system", "content": "Return a JSON object with keys question and answer."},
+    {"role": "user", "content": "Which is the longest river in the world? The Nile River."}
+  ],
+  "response_format": {"type": "json_object"}
+}</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Tool calls and web tools</h2>
+    <p>Declare function tools with <code>tools</code> and control selection with <code>tool_choice</code>. Assistant messages return <code>tool_calls</code>; reply with <code>role: "tool"</code> messages carrying the matching <code>tool_call_id</code>. <code>deepseek_web_search</code> and <code>deepseek_read_url</code> are built-in server tools.</p>
+    <div class="code-panel"><pre><code>{
+  "model": "deepseek-flash",
+  "messages": [{"role": "user", "content": "What is the weather in Nairobi?"}],
+  "tools": [{
+    "type": "function",
+    "function": {
+      "name": "get_weather",
+      "description": "Current weather",
+      "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}
+    }
+  }],
+  "tool_choice": "auto"
+}</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Vision and files</h2>
+    <p>Send images in a user message <code>content</code> array as <code>image_url</code> blocks. URLs can be public http(s) links or base64 data URLs for JPEG, PNG, GIF and WebP. Use <code>file</code> blocks with <code>file_data</code> for inline files, or <code>file_id</code> from an uploaded DeepSeek file. Up to eight images or files per request.</p>
+    <div class="code-panel"><pre><code>{
+  "model": "deepseek-flash",
+  "messages": [{
+    "role": "user",
+    "content": [
+      {"type": "text", "text": "What is in this image?"},
+      {"type": "image_url", "image_url": {"url": "https://example.com/photo.jpg", "detail": "low"}}
+    ]
+  }]
+}</code></pre></div>
+  </section>
+
+  <section>
+    <h2>Supported parameters</h2>
+    <div class="table-card">
+      <table>
+        <thead><tr><th>Parameter</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>messages</code></td><td>Text, tool calls, vision and file blocks; up to 200 messages.</td></tr>
+          <tr><td><code>max_tokens</code> / <code>max_completion_tokens</code></td><td>1-4,096 in testing, 1-65,536 in commercial mode.</td></tr>
+          <tr><td><code>stream</code>, <code>stream_options</code></td><td>SSE streaming with usage always included on the final chunk.</td></tr>
+          <tr><td><code>thinking</code>, <code>reasoning_effort</code></td><td>Reasoning toggle and effort. Reasoning tokens are reported in usage.</td></tr>
+          <tr><td><code>temperature</code>, <code>top_p</code>, <code>stop</code></td><td>Sampling controls; up to 16 stop sequences.</td></tr>
+          <tr><td><code>tools</code>, <code>tool_choice</code></td><td>Function tools and DeepSeek web tools; named tool choice.</td></tr>
+          <tr><td><code>response_format</code></td><td><code>text</code> or <code>json_object</code>.</td></tr>
+          <tr><td><code>logprobs</code>, <code>top_logprobs</code></td><td>Request output log probabilities (0-20 alternatives).</td></tr>
+          <tr><td><code>safety_check</code>, <code>title</code>, <code>user_id</code></td><td>DeepSeek extensions for content safety, conversation titles and scheduling isolation.</td></tr>
+          <tr><td><code>prefix</code></td><td>On the final assistant message for chat prefix completion (provider must use a <code>/beta</code> base URL).</td></tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 
   <section>
@@ -76,16 +154,17 @@ print(reply.choices[0].message.content)</code></pre></div>
         <tbody>
           <tr><td>401</td><td>Missing or invalid credentials</td><td>Check the key, expiry and whether it was revoked.</td></tr>
           <tr><td>402</td><td>Insufficient wallet balance</td><td>Top up in the customer console.</td></tr>
-          <tr><td>403</td><td>Model not allowed for this key</td><td>Check the key's model restrictions and published catalog.</td></tr>
+          <tr><td>403</td><td>Model or commercial access not available</td><td>Check the key's model restrictions and the published catalog.</td></tr>
           <tr><td>429</td><td>Rate or concurrency limit</td><td>Retry with exponential backoff and jitter.</td></tr>
         </tbody>
       </table>
     </div>
+    <p>Request bodies are capped at 4 MiB and prompts at about 2 MB. Embedding larger content requires the upstream Files API.</p>
   </section>
 
   <section>
     <h2>Customer console operations</h2>
-    <p>The customer console signs in through the gateway and uses these operations endpoints:</p>
+    <p>The customer console signs in through the gateway and uses these operations endpoints with the bearer token and <code>New-Api-User</code> header:</p>
     <div class="table-card">
       <table>
         <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>

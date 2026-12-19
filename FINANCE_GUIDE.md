@@ -2,15 +2,18 @@
 
 Open **Financial management** in the private operations console at `http://localhost:8008/admin` through the [SSH tunnel](DEPLOYMENT.md). Financial reports, provider prices, balances, and evidence entries require the FlashAPI root role. The customer console continues to use the native gateway wallet and its published retail prices.
 
-## DeepSeek V4.1 Flash rates
+## DeepSeek rates
 
-All figures are USD per million tokens. The initial model is `deepseek-flash`.
+All figures are USD per million tokens. The seeded routes are `deepseek-flash` (DeepSeek V4.1 Flash) and `deepseek-v4-pro` (DeepSeek V4 Pro). Both use the same peak and off-peak schedule and a 100% markup over the peak wholesale rate for the fixed retail tariff.
 
-| Token type | Peak wholesale | Off-peak wholesale | Fixed retail |
-| --- | ---: | ---: | ---: |
-| Cached input | $0.006 | $0.003 | $0.012 |
-| Uncached input | $0.30 | $0.15 | $0.60 |
-| Output | $1.20 | $0.60 | $2.40 |
+| Model | Token type | Peak wholesale | Off-peak wholesale | Fixed retail |
+| --- | --- | ---: | ---: | ---: |
+| `deepseek-flash` | Cached input | $0.006 | $0.003 | $0.012 |
+| `deepseek-flash` | Uncached input | $0.30 | $0.15 | $0.60 |
+| `deepseek-flash` | Output | $1.20 | $0.60 | $2.40 |
+| `deepseek-v4-pro` | Cached input | $0.044 | $0.022 | $0.088 |
+| `deepseek-v4-pro` | Uncached input | $1.32 | $0.66 | $2.64 |
+| `deepseek-v4-pro` | Output | $3.96 | $1.98 | $7.92 |
 
 Peak windows are 01:00–04:00 and 06:00–10:00 UTC, Monday through Friday, excluding Chinese public holidays. The rate model uses the time at which FlashAPI admits the upstream attempt. The calendar is editable and ships with the 2026 and 2027 official schedules. A potential peak window in an unconfirmed year uses the peak rate conservatively and is marked `peak-calendar-pending`. Rate selection is subject to reconciliation against DeepSeek's billing evidence. [DeepSeek models and pricing](https://api-docs.deepseek.com/quick_start/pricing/) · [2026 calendar](https://en.bjhd.gov.cn/workinginhaidian/supportingservices/publicholidays/202512/t20251211_4797062.shtml) · [2027 calendar](https://english.beijing.gov.cn/latest/news/202611/t20261109_4937887.html).
 

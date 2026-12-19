@@ -64,7 +64,7 @@
             <h2>Add or edit an AI provider</h2>
             <span class="hint">Enter prices in USD per million tokens.</span>
           </div>
-          <p>Save the upstream connection and prices, then apply the model to the gateway so the relay accepts it.</p>
+          <p>Save the upstream connection and prices, then apply the model to the gateway so the relay accepts it. Published routes support text chat, streaming, thinking mode and reasoning effort, function and DeepSeek web tools, vision image and file blocks, JSON output, stop sequences, logprobs, safety checks, conversation titles, user isolation and chat prefix completion on a <code>/beta</code> base URL.</p>
           <form id="provider" class="fields">
             <label>Route slug<input name="slug" placeholder="deepseek-flash" required></label>
             <label>Provider name<input name="display_name" placeholder="DeepSeek" required></label>
@@ -91,7 +91,7 @@
       <section id="view-authorization" class="view" hidden>
         <section class="panel">
           <div class="panel-head"><h2>Provider authorization</h2></div>
-          <p>Approve a bounded number of billable requests before the relay may call an external provider, or record commercial permission. The relay spends one allowance per attempted request.</p>
+          <p>In testing mode, approve a bounded number of billable requests before the relay may call an external provider; the relay spends one allowance per attempted request. In commercial mode, customers use an open commercial gate plus the provider's recorded commercial permission, so no per-request allowance is consumed.</p>
           <form id="authorization" class="fields">
             <label>Provider slug<input name="slug" required></label>
             <label>Action<select name="action"><option value="spend">Approve a limited number of billable requests</option><option value="commercial">Record commercial permission</option><option value="revoke">Revoke authorizations</option></select></label>

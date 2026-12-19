@@ -21,7 +21,7 @@ import providers
 from store import audit, transaction
 
 app = Flask(__name__, static_url_path="/flashapi/assets")
-app.config["MAX_CONTENT_LENGTH"] = 96 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 MODE = providers.MODE
 CIPHER = Fernet(base64.urlsafe_b64encode(bytes.fromhex(os.environ["OPS_ENCRYPTION_KEY"])))
 RELAY = os.environ["OPS_RELAY_TOKEN"]

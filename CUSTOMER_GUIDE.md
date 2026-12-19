@@ -8,7 +8,7 @@ Open the FlashAPI homepage and select **Create an account**, or open `/register`
 
 ## 2. Choose a model and fund your wallet
 
-Open **Models & pricing** and copy the exact model ID listed for your account. Review the prices for your group and check how input, cached input, and output tokens are charged. Open **Wallet** to see your available balance and the payment methods offered to your account. [Model and wallet overview](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start).
+Open **Models & pricing** and copy the exact model ID listed for your account. Review the prices for your group and check how input, cached input, and output tokens are charged. Published routes can include DeepSeek V4.1 Flash (`deepseek-flash`) and DeepSeek V4 Pro (`deepseek-v4-pro`). Open **Wallet** to see your available balance and the payment methods offered to your account. [Model and wallet overview](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start).
 
 Open the [customer console](https://bf16.tech/flashapi/wallet) to see your wallet balance in USD and its Kenyan shilling estimate, then create a FlashAPI deposit order. In private testing, use a simulated order and ask the administrator to confirm it. If the wallet offers M-Pesa, start the process from that page. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
 
@@ -39,7 +39,7 @@ try {
 }
 ```
 
-For an OpenAI-compatible SDK, set the base URL to `https://bf16.tech/v1` and use your FlashAPI key. See [API documentation](API_DOCUMENTATION.md) for model discovery and streaming.
+For an OpenAI-compatible SDK, set the base URL to `https://bf16.tech/v1` and use your FlashAPI key. The relay also supports thinking mode with `reasoning_content`, function and web tools, JSON output, vision images and files, stop sequences, logprobs, safety checks and conversation titles. See [API documentation](API_DOCUMENTATION.md) for the supported parameters and examples.
 
 ## 5. Track charges and troubleshoot
 
