@@ -1,0 +1,288 @@
+:root {
+  color-scheme: dark;
+  --ink: #f2f5ee;
+  --muted: #a9bcb0;
+  --field: #0a1710;
+  --surface: #0e2017;
+  --line: #294437;
+  --accent: #bcf576;
+  --deep: #132b1c;
+  --code: #d8f5c3;
+  font: 16px/1.55 system-ui,sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--field);
+  color: var(--ink);
+}
+
+a {
+  color: inherit;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.wrap {
+  width: min(1120px,calc(100% - 3rem));
+  margin: auto;
+}
+
+.site-header {
+  border-bottom: 1px solid var(--line);
+}
+
+.nav {
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.4rem;
+}
+
+.brand,.nav-links,.actions {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.brand {
+  text-decoration: none;
+  font-weight: 760;
+  letter-spacing: -.045em;
+  font-size: 1.4rem;
+}
+
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: var(--accent);
+  border-radius: 9px;
+  color: #14221a;
+  font-size: 1.15rem;
+}
+
+.nav-links a {
+  text-decoration: none;
+  font-size: .91rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.nav-links a:hover {
+  color: var(--ink);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 4.5rem;
+  align-items: center;
+  padding: 7.5rem 0 6rem;
+}
+
+.hero h1,.page h1 {
+  font-size: clamp(2.85rem,6.2vw,5.3rem);
+  line-height: .99;
+  letter-spacing: -.075em;
+  margin: 0 0 1.6rem;
+  max-width: 12ch;
+}
+
+.hero h1 span {
+  color: var(--accent);
+}
+
+.hero p,.page p {
+  color: var(--muted);
+  max-width: 54ch;
+  font-size: 1.13rem;
+}
+
+.actions {
+  margin-top: 2rem;
+  flex-wrap: wrap;
+}
+
+.button {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  font-weight: 700;
+  padding: .72rem 1rem;
+  text-decoration: none;
+}
+
+.primary {
+  background: var(--accent);
+  color: #14221a;
+  border-color: var(--accent);
+}
+
+.code-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 15px 65px #020b06;
+  border-radius: .8rem;
+  min-width: 0;
+}
+
+.code-panel div {
+  padding: .75rem 1.2rem;
+  border-bottom: 1px solid var(--line);
+  font: 600 .82rem/1.5 ui-monospace,monospace;
+  color: var(--muted);
+}
+
+pre {
+  margin: 0;
+  padding: 1.35rem;
+  overflow: auto;
+  color: var(--code);
+  font: 400 .86rem/1.75 ui-monospace,monospace;
+}
+
+code {
+  font-family: ui-monospace,monospace;
+}
+
+section h2 {
+  font-size: clamp(1.6rem,4vw,2.2rem);
+  letter-spacing: -.04em;
+  line-height: 1.14;
+  margin: 0 0 1rem;
+}
+
+.resources {
+  border-top: 1px solid var(--line);
+  padding: 3.6rem 0 5.6rem;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 1rem;
+}
+
+.card {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: 1.55rem;
+  text-decoration: none;
+}
+
+.card:hover {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.card strong {
+  font-size: 1.16rem;
+}
+
+.card p {
+  margin: .5rem 0 0;
+  color: var(--muted);
+}
+
+.foot {
+  padding: 1.3rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.foot .wrap {
+  display: flex;
+  align-items: center;
+  gap: 1.3rem;
+  flex-wrap: wrap;
+}
+
+.page {
+  padding: 4rem 0;
+  min-height: 75vh;
+}
+
+.page h1 {
+  font-size: clamp(2.35rem,6.2vw,4rem);
+  max-width: 18ch;
+}
+
+.page .code-panel {
+  max-width: 740px;
+}
+
+.page section {
+  margin: 2rem 0;
+}
+
+.preview {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+}
+
+.preview main {
+  max-width: 740px;
+}
+
+.preview .brand {
+  margin-bottom: 3rem;
+}
+
+.preview h1 {
+  font-size: clamp(3rem,9vw,6.6rem);
+  line-height: .95;
+  letter-spacing: -.075em;
+  margin: .4rem 0;
+}
+
+.preview p {
+  color: var(--muted);
+  font-size: 1.16rem;
+}
+
+.preview .stage {
+  color: var(--accent);
+  font: 700 .84rem/1.5 ui-monospace,monospace;
+}
+
+@media(max-width:810px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 4.3rem 0;
+    gap: 2rem;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .nav {
+    flex-wrap: wrap;
+    padding: 1rem 0;
+  }
+  .nav-links {
+    flex-wrap: wrap;
+  }
+  .resources {
+    padding: 2.8rem 0;
+  }
+  .wrap {
+    width: calc(100% - 2rem);
+  }
+}

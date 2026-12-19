@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily FlashAPI database backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Africa/Nairobi
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,138 @@
+name: flashapi
+
+x-runtime: &runtime
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *runtime
+    image: ${POSTGRES_IMAGE:-postgres:17.10-alpine3.23@sha256:8189a1f6e40904781fc9e2612687877791d21679866db58b1de996b31fc312e4}
+    mem_limit: 320m
+    cpus: 0.85
+    pids_limit: 100
+    shm_size: 96m
+    environment:
+      POSTGRES_USER: flashapi
+      POSTGRES_DB: flashapi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the private .env}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      TZ: Africa/Nairobi
+    command:
+      - postgres
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=24MB
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    <<: *runtime
+    image: ${REDIS_IMAGE:-redis:8.8.6-alpine3.23@sha256:4b830f6ad71812b89ad3b7763b41db50258020b466deed3be33cfd60b40a0180}
+    mem_limit: 96m
+    cpus: 0.25
+    pids_limit: 40
+    user: redis
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=8m"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in the private .env}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        printf 'requirepass %s\nmaxmemory 48mb\nmaxmemory-policy noeviction\nsave ""\nappendonly no\n' "$$REDISCLI_AUTH" > /tmp/flashapi-redis.conf
+        unset REDISCLI_AUTH
+        exec redis-server /tmp/flashapi-redis.conf
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --raw ping | grep -Fx PONG"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+
+  gateway:
+    <<: *runtime
+    image: ${GATEWAY_IMAGE:-calciumion/new-api:v1.0.0-rc.53-amd64@sha256:6c7ce5946c03806c84b29de2197b393a4a69a698f3dfa18e34656a1802c15d89}
+    mem_limit: 640m
+    cpus: 1.25
+    pids_limit: 160
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=48m"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    command: ["--log-dir", "/var/log/new-api"]
+    environment:
+      SQL_DSN: postgresql://flashapi:${POSTGRES_PASSWORD}@postgres:5432/flashapi?sslmode=disable
+      REDIS_CONN_STRING: redis://:${REDIS_PASSWORD}@redis:6379/0
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in the private .env}
+      CRYPTO_SECRET: ${CRYPTO_SECRET:?Set CRYPTO_SECRET in the private .env}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_TRUSTED_URL: ${SESSION_COOKIE_TRUSTED_URL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-none}
+      SQL_MAX_IDLE_CONNS: "4"
+      SQL_MAX_OPEN_CONNS: "16"
+      SQL_MAX_LIFETIME: "120"
+      BATCH_UPDATE_ENABLED: "false"
+      DEBUG: "false"
+      GENERATE_DEFAULT_TOKEN: "false"
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      DEFAULT_LANGUAGE: en
+      TZ: Africa/Nairobi
+      STREAMING_TIMEOUT: "240"
+      RELAY_RESPONSE_HEADER_TIMEOUT: "240"
+      PLUGIN_MEMORY_LIMIT_MB: "32"
+      PLUGIN_CONCURRENCY: "2"
+      PLUGIN_MAX_PARKED: "8"
+      GOGC: "80"
+      GOMEMLIMIT: 460MiB
+    volumes:
+      - gateway_data:/data
+      - gateway_logs:/var/log/new-api
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - edge
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/api/status | grep -Eq '\"success\"[[:space:]]*:[[:space:]]*true'"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  gateway_data:
+  gateway_logs:

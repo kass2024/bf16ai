@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd -- "$(dirname -- "$0")/.."
+[[ "$(id -u)" == 0 && "$(getenforce)" == Enforcing ]]
+systemctl is-active --quiet firewalld
+firewall-cmd --zone=public --query-service=http
+firewall-cmd --zone=public --query-service=https
+
+backup=/var/backups/flashapi-host
+install -d -m 0700 "$backup"
+cp -an /etc/nginx/nginx.conf "$backup/nginx.conf.vendor"
+install -d -m 0755 /var/www/flashapi/flash-assets /var/www/flashapi-acme/.well-known/acme-challenge /etc/nginx/flashapi
+install -m 0644 frontend/*.html /var/www/flashapi/
+install -m 0644 frontend/flash-assets/* /var/www/flashapi/flash-assets/
+install -m 0644 infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
+install -m 0644 infrastructure/nginx/security.conf infrastructure/nginx/application.conf /etc/nginx/flashapi/
+install -m 0644 infrastructure/nginx/acme.conf /etc/nginx/conf.d/flashapi-acme.conf
+install -m 0644 infrastructure/nginx/private.conf /etc/nginx/conf.d/flashapi-private.conf
+restorecon -RF /etc/nginx /var/www/flashapi /var/www/flashapi-acme
+
+# Host Nginx must relay to the container gateway published only on 127.0.0.1:3000.
+# This documented SELinux boolean authorizes outbound TCP from the httpd_t domain.
+setsebool -P httpd_can_network_connect 1
+nginx -t
+systemctl enable --now nginx
+systemctl reload nginx
+curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8008/ >/dev/null

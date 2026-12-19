@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="OpenAI-compatible AI gateway with prepaid billing in Kenyan shillings."><title>FlashAPI — AI API access</title><link rel="stylesheet" href="/flash-assets/style.css"></head>
+<body><header class="site-header"><div class="wrap nav"><a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><nav class="nav-links" aria-label="Main navigation"><a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/login">Sign in</a></nav></div></header><main class="wrap"><section class="hero"><div><h1>AI models. <span>One API.</span></h1><p>Use the tools you already know to call AI models through an OpenAI-compatible endpoint. Manage API keys and track token usage from one dashboard.</p><div class="actions"><a class="button primary" href="/register">Create an account</a><a class="button" href="/docs">Read the docs</a></div></div><div class="code-panel"><div>Streaming chat completion</div><pre><code>curl https://bf16.tech/v1/chat/completions \
+  -H "Authorization: Bearer $FLASHAPI_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "deepseek-flash",
+    "messages": [{"role":"user","content":"Hello"}],
+    "stream": true
+  }'</code></pre></div></section><section class="resources"><h2>Build with FlashAPI</h2><div class="cards"><a class="card" href="/pricing"><strong>Model marketplace</strong><p>See available models and how usage is priced.</p></a><a class="card" href="/dashboard"><strong>Customer dashboard</strong><p>Manage keys, view token usage and check your balance.</p></a><a class="card" href="/docs"><strong>Developer docs</strong><p>Connect with curl or an OpenAI-compatible SDK.</p></a></div></section></main><footer class="foot"><div class="wrap"><span>FlashAPI</span><a href="/support">Support</a><a href="/status">Status</a><a href="/docs">Developer docs</a></div></footer></body></html>

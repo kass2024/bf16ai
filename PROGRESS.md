@@ -1,0 +1,5 @@
+# FlashAPI progress
+
+The 2026-12-19 change set prepared the dedicated AlmaLinux 9.9 VPS and served the public setup page over HTTPS. New API v1.0.0-rc.53, PostgreSQL and Redis operate on private networks. The gateway administrator and private customer/key smoke checks are complete. The dedicated SSH administrator was not created after the operator opted to keep the original access. The broader revision references an original master prompt that was not provided.
+
+Work remains on business-specific policies and support, SMTP verification, authorized DeepSeek configuration, real end-to-end billing, automated M-Pesa verification and reconciliation, currency and profit reporting, and the separately approved public launch. Current payment work covers a staged deposit migration and a sandbox Daraja test client. See PRODUCTION_AUDIT.md for the verification record.
