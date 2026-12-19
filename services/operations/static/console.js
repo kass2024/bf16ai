@@ -107,9 +107,9 @@ async function refresh() {
   get("commercial-state").textContent = state.commercial.commercial_enabled
     ? "Commercial access open."
     : "Commercial access closed.";
-  table(get("analytics"), ["Provider", "Calls", "Missing token usage", "Input tokens", "Output tokens", "Est. cost USD", "List retail USD"],
+  table(get("analytics"), ["Provider", "Calls", "Missing token usage", "Input tokens", "Output tokens", "Est. cost USD", "List retail USD", "Billed quota"],
     state.analytics.map(row => [row.provider_slug, row.requests, row.missing_usage, row.input_tokens, row.output_tokens,
-      money(row.estimated_wholesale_usd), money(row.list_retail_usd)]));
+      money(row.estimated_wholesale_usd), money(row.list_retail_usd), row.billed_quota]));
 }
 
 async function run(action, trigger) {

@@ -76,7 +76,8 @@ def require_payment_mode(db, method):
             abort(403, "The Daraja sandbox is disabled.")
         return
     status = db.execute("SELECT * FROM flashops.launch_gate").fetchone()
-    if method == "simulated" or not status["commercial_enabled"] or not status["paid_payments_enabled"]:
+    if (method == "simulated" or status["install_mode"] != "commercial"
+            or not status["commercial_enabled"] or not status["paid_payments_enabled"]):
         abort(403, "Live payments are closed.")
 
 

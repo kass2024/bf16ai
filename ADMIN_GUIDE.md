@@ -1,12 +1,25 @@
 # Administrator guide
 
-Use the tunnel in DEPLOYMENT.md to open the FlashAPI login. The application administrator is flashadmin. Retrieve its bootstrap password in a private SSH session from /root/.flashapi-admin.json. The Admin sidebar or /admin route leads to user administration.
+The application administrator is `flashadmin`. Use the local SSH tunnel from [Deployment](DEPLOYMENT.md), then open `http://localhost:8008/admin`. Sign in with your FlashAPI administrator account. If the account requires an additional verification step, sign in through the native dashboard and use a console access token that can view your account and perform the requested administration. Keep both credentials private.
 
-Before public registration, configure a verified SMTP sender and prove that email verification, password reset and rate limits work. Keep signup credits at zero unless an approved pricing policy specifies otherwise.
+## Configure an upstream provider
 
-Configure the DeepSeek channel in New API using an authorized upstream account. For the direct DeepSeek API, the documented model identifier is deepseek-flash with base URL https://api.deepseek.com. Confirm the commercial use agreement, effective upstream pricing, context limits and retail prices for the actual account. Set up balance alerts after adding the upstream account.
+In **AI providers and model pricing**, choose **OpenAI-compatible HTTPS** and enter the provider name, base URL, upstream model identifier, public model identifier and key. For direct DeepSeek, use base URL `https://api.deepseek.com` and upstream model `deepseek-flash`. Set input, cached-input and output prices for wholesale and retail in USD per million tokens. Save, then select **Apply to gateway**. The provider list shows whether a key is stored, the most recent connectivity result, the remaining request allowance, and projected margins. [DeepSeek model pricing](https://api-docs.deepseek.com/quick_start/pricing/) · [New API billing settings](https://docs.newapi.pro/en/docs/guide/feature-guide/system-settings/settings-billing).
 
-Reconcile M-Pesa deposits independently against the merchant statement and preserve the operator and evidence reference. Follow PAYMENT_INTEGRATION.md for the current sandbox workflow.
+Use a unique route slug and public model ID for each provider route. Editing resets its request allowance and suspends the route until the administrator reapplies pricing. Changing a provider host clears the old key unless you supply a replacement. A blank key retains the stored key when the base URL stays the same.
 
-- [DeepSeek models and pricing](https://api-docs.deepseek.com/quick_start/pricing/)
-- [New API administration guide](https://docs.newapi.pro/en/docs/guide/feature-guide)
+## Authorize a bounded technical test
+
+The local simulated model can exercise the full private customer flow without making a provider call. A standard API account can be used for private testing where its terms permit. For a billable test, obtain explicit approval first and enter the approval reference, maximum calls, and expiry under **Provider authorization**. The relay spends an allowance before each attempted request, including a failed connection, and blocks calls when the allowance expires or runs out. The staging relay caps requests to text chat and limits prompt and output size.
+
+The separate commercial permission field concerns paid access by customers. It is independent of connectivity and private test approval.
+
+## Manage customers and payments
+
+Use **Manage customers in the gateway** for users, token restrictions and native usage logs. Customers can use **Wallet and payments** at `http://localhost:8008/flashapi/wallet` through the tunnel. For a simulated order, obtain its order ID from the payment history and select **Verify and credit wallet** in the operations console. A successful settlement appears in the native wallet. Keep test payments within testing mode.
+
+For a real M-Pesa receipt, follow [Payments and reconciliation](PAYMENT_INTEGRATION.md). **Record completed refund** is an audit action for an independently reconciled refund and wallet adjustment. The command does not pay out funds or reverse wallet quota.
+
+## Commercial access
+
+Use the separate, clean commercial database and the [production launch runbook](PRODUCTION_RUNBOOK.md). Public HTTPS routing is gated by the commercial switch in the private operations console. Record provider permission first, then confirm the readiness checks and operator approval. Real payments require their own deployment setting and explicit administrator approval.

@@ -116,7 +116,7 @@ def wallet_page():
 def gate():
     if MODE == "commercial":
         with transaction() as db:
-            if db.execute("SELECT commercial_enabled FROM flashops.launch_gate").fetchone()["commercial_enabled"]:
+            if db.execute("SELECT commercial_enabled AND install_mode='commercial' AS ready FROM flashops.launch_gate").fetchone()["ready"]:
                 return "", 204
     abort(403, "Commercial access is closed.")
 
@@ -147,6 +147,16 @@ def portal_status(identity, user):
                    FROM flashops.provider_usage WHERE mode=%s AND recorded_at>now()-interval '7 days'
                    GROUP BY provider_slug,kind ORDER BY provider_slug""", (MODE,)
             ).fetchall()
+            gateway_totals = db.execute(
+                """SELECT p.slug, coalesce(sum(l.quota),0) AS billed_quota
+                   FROM flashops.provider p LEFT JOIN public.logs l
+                   ON l.channel_id=p.native_channel_id AND l.type=2
+                   AND l.created_at >= extract(epoch FROM now()-interval '7 days')::bigint
+                   GROUP BY p.slug"""
+            ).fetchall()
+            billed = {row["slug"]: row["billed_quota"] for row in gateway_totals}
+            for row in metrics:
+                row["billed_quota"] = billed.get(row["provider_slug"], 0)
     return jsonify(mode=MODE, username=user["username"], quota=user["quota"], admin=admin, orders=orders,
                    providers=routes, commercial=settings, analytics=metrics, packages=payments.PACKAGES)
 
@@ -199,7 +209,7 @@ def save_provider(identity, _user):
                commercial_reference=CASE WHEN %s THEN NULL ELSE flashops.provider.commercial_reference END,
                last_result='unverified',last_checked_at=NULL,updated_at=now()""",
             (slug, kind, display, base, credential, model, upstream, *prices,
-             bool(previous and (requires_new_key or previous["upstream_model"] != upstream))),
+             bool(previous and (requires_new_key or secret or previous["upstream_model"] != upstream))),
         )
         audit(db, "provider.saved", identity[1], slug)
     return jsonify(slug=slug, pricing_applied=False)
@@ -292,7 +302,9 @@ def commercial(identity, _user):
     ):
         abort(403, "A separate commercial deployment and recorded approval are required.")
     with transaction() as db:
-        db.execute("SELECT commercial_enabled FROM flashops.launch_gate FOR UPDATE")
+        gate_state = db.execute("SELECT install_mode FROM flashops.launch_gate FOR UPDATE").fetchone()
+        if action == "enable" and gate_state["install_mode"] != "commercial":
+            abort(403, "Testing data cannot be opened for commercial access.")
         if action == "close":
             db.execute("UPDATE flashops.launch_gate SET commercial_enabled=false,paid_payments_enabled=false,changed_at=now(),changed_by=%s", (identity[1],))
             audit(db, "commercial.closed", identity[1], MODE)

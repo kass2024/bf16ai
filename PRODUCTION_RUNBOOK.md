@@ -1,6 +1,6 @@
 # FlashAPI production launch runbook
 
-This runbook applies to the existing AlmaLinux 9 VPS at `bf16.tech` and the checkout at `/opt/flashapi`. The last verified deployment serves an HTTPS setup page and runs New API, PostgreSQL, and Redis privately. The open release gates are recorded in the [production audit](PRODUCTION_AUDIT.md).
+This runbook applies to the existing AlmaLinux 9 VPS at `bf16.tech` and the checkout at `/opt/flashapi`. The deployment serves an informational HTTPS product site. New API, the customer wallet, PostgreSQL, Redis, and the administrator console are private in testing mode. The open release gates are recorded in the [production audit](PRODUCTION_AUDIT.md).
 
 ## 1. Decide whether the release is ready
 
@@ -11,7 +11,7 @@ This runbook applies to the existing AlmaLinux 9 VPS at `bf16.tech` and the chec
 | Payments and finance | The completed wallet integration passes Daraja sandbox, reconciliation, duplicate handling, and refund tests. An explicitly approved live test verifies collection, wallet credit, usage deduction, and the financial records. |
 | VPS operator | Healthy and recoverable stack, a current backup restored into a scratch database, secure browser sessions at the production origin, and a rehearsal of the Nginx rollback. |
 
-The shipped Daraja client targets the sandbox. The receipt ledger records deposits and the gateway wallet remains untouched. Completing wallet settlement and the callback workflow requires application work before the paid launch. Metrics from the staging HTTP smoke test cover the website and status endpoint. Measure inference separately under approved load. [Safaricom M-Pesa Express](https://developer.safaricom.co.ke/apis/MpesaExpressSimulate) · [New API releases](https://github.com/QuantumNous/new-api/releases).
+The wallet has simulated settlement and Daraja STK checkout, callback capture and operator reconciliation. The local simulator has no cash value. The controlled Daraja sandbox exercise, approved live merchant transaction, and actual refund and reconciliation still require verification before taking payments. Metrics from the staging HTTP smoke test cover the website and status endpoint. Measure inference separately under approved load. [Safaricom M-Pesa Express](https://developer.safaricom.co.ke/apis/MpesaExpressSimulate) · [New API releases](https://github.com/QuantumNous/new-api/releases).
 
 ## 2. Open the private console and establish a recovery point
 
@@ -57,6 +57,10 @@ Work from the approved clean commit. Save the backup pathname, checksum, and res
 
 ## 5. Rehearse the production HTTPS origin with operator-only access
 
+Provision the commercial stack as the separate Compose project `flashapi-live` with fresh named volumes and independently generated secrets. Set `COMPOSE_PROJECT_NAME=flashapi-live`, `FLASHAPI_MODE=commercial`, `OPS_COMMERCIAL_INSTANCE=true` and the approved KES exchange rate in its protected environment file. Keep live payment activation off until approved. The testing and commercial stacks use the same loopback ports on this VPS, so plan a controlled stop of the testing services without deleting their volumes. Configure the new gateway administrator through the private proxy before enforcing production cookie settings. The provisioning script rejects a commercial database containing test wallets, fixtures or usage, and the operations console rejects activation on the testing database.
+
+On the new host profile, verify SMTP delivery through an approved route. The native gateway has no direct internet egress in this deployment, so SMTP requires a separately configured relay. Verify the provider commercial authorization, separately authorize the limited spend window, and publish the model through the operations console.
+
 Publish the approved business policies, pricing, support contact, and service status before the production switch. Install or update static assets using the existing deployment procedure. Keep registration and payments closed until the pilot calls for a supervised test.
 
 1. Make root-only copies of `/opt/flashapi/.env` and the active preview vhost `/etc/nginx/conf.d/flashapi-public.conf` in a new directory under `/var/backups/flashapi-host`. Save the directory pathname. Keep `.env` out of Git and avoid printing it to shared logs.
@@ -99,7 +103,7 @@ In a clean browser at `https://bf16.tech`, verify operator login, secure cookies
 
 After the release gates pass and the operator approves public launch, prepare the same verified vhost without the temporary pilot address rules. Use `apply_flashapi_vhost` with that reviewed candidate. Verify HTTPS, the login page, the unavailable setup endpoint, and the blocked anonymous relay from outside the VPS. Unauthenticated responses to `/v1/models` must reject the request. Check that the public surface is still limited to SSH and the web ports.
 
-Enable verified signup and the approved production payment method in the console and payment service. Re-run the approved customer journey from an external connection and check payment and application logs. Watch resource use, upstream spend, relay failures, backup results, and provider settlement during the initial launch window.
+Open commercial access from the private operations console with the recorded release approval. Enable the production payment method only after its separate approved live-flow check and explicit administrator confirmation. The public Nginx vhost uses the operations gate to enforce customer access. Re-run the approved customer journey from an external connection and check payment and application logs. Watch resource use, upstream spend, relay failures, backup results, and provider settlement during the initial launch window.
 
 ```bash
 curl -fsSI http://bf16.tech/
@@ -114,6 +118,6 @@ Expected results are an HTTP-to-HTTPS redirect, a working login page, HTTP 404 a
 
 ## 7. Roll back if an acceptance check fails
 
-Pause new orders and settlement, then disable signup if the console is available. Preserve payment-provider events and reconcile pending orders before resuming settlement. Reapply the saved preview vhost from step 5 with `apply_flashapi_vhost`, then verify the public page shows setup status and customer routes are closed.
+Pause new orders and settlement, then disable signup if the console is available. Preserve payment-provider events and reconcile pending orders before resuming settlement. Reapply the saved preview vhost from step 5 with `apply_flashapi_vhost`, then verify the public product site loads and customer routes are closed.
 
 If gateway configuration caused the issue, put back the protected pre-cutover `.env` with its original mode and recreate the gateway after restoring the preview. If the gateway image changed, use the checked rollback method in [Deployment](DEPLOYMENT.md) only after confirming database schema compatibility. Preserve the current database and taken payments. A database restore requires a separate recovery decision because it affects records written after the snapshot. [Backup and restore](BACKUP_RESTORE.md).

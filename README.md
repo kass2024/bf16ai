@@ -1,10 +1,12 @@
 # FlashAPI
 
-FlashAPI is an OpenAI-compatible API reseller project for Kenya. The AlmaLinux 9 VPS at bf16.tech serves a public HTTPS setup page. The New API console and relay run privately behind SSH while the email, model and payment workflows are verified.
+FlashAPI is an OpenAI-compatible API reseller project for Kenya. The AlmaLinux 9 VPS at bf16.tech serves the public product website over HTTPS. The New API console, operations console, customer wallet and relay run privately behind SSH in testing mode.
 
 - [Customer guide](CUSTOMER_GUIDE.md)
 - [Production launch runbook](PRODUCTION_RUNBOOK.md)
 - [Deployment guide](DEPLOYMENT.md)
+- [Operating requirements](REQUIREMENTS.md)
+- [Administrator guide](ADMIN_GUIDE.md)
 - [Architecture](ARCHITECTURE.md)
 - [Server inventory](SERVER_INVENTORY.md)
 - [Production audit](PRODUCTION_AUDIT.md)

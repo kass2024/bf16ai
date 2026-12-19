@@ -6,4 +6,6 @@ Work remains on business-specific policies and support, SMTP verification, autho
 
 The Let's Encrypt renewal dry run passed. The daily PostgreSQL backup and isolated restore unit completed on the VPS. Eight concurrent test submissions converged on one sandbox receipt. The private stack recovered after a Docker restart and retained its users. A lightweight HTTP smoke run passed all 40 requests.
 
-The [customer guide](CUSTOMER_GUIDE.md) and [production launch runbook](PRODUCTION_RUNBOOK.md) now document the customer journey, the operator-only HTTPS pilot, acceptance checks, and recovery steps. The guides are available in the local checkout.
+The [customer guide](CUSTOMER_GUIDE.md) and [production launch runbook](PRODUCTION_RUNBOOK.md) now document the customer journey, the operator-only HTTPS pilot, acceptance checks, and recovery steps. The guides are in the project checkout.
+
+The standard DeepSeek account is active. The revised operating requirements are in REQUIREMENTS.md. Private development and testing proceed independently of commercial clarification. Testing now includes the provider console, the customer wallet, a deterministic local model, simulated wallet settlement, scoped request approvals, and commercial gate controls.

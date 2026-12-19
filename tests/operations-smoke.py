@@ -79,6 +79,7 @@ def main():
             "wholesale_input": 0, "wholesale_cached": 0, "wholesale_output": 0,
         }, root)
     request(OPS + "/providers/" + MODEL + "/publish", {}, root)
+    time.sleep(4)  # New API refreshes its routing cache asynchronously.
 
     candidate = {"username": "pilot" + secrets.token_hex(3), "password": secrets.token_urlsafe(20)}
     set_option(root, "RegisterEnabled", "true")

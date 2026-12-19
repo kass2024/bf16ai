@@ -175,7 +175,7 @@ def relay(slug, body, cipher):
         payload = chat_payload(body, provider["upstream_model"])
         if provider["kind"] == "openai":
             if MODE == "commercial":
-                gate = db.execute("SELECT commercial_enabled FROM flashops.launch_gate").fetchone()
+                gate = db.execute("SELECT commercial_enabled AND install_mode='commercial' AS commercial_enabled FROM flashops.launch_gate").fetchone()
                 if not gate["commercial_enabled"] or not provider["commercial_reference"]:
                     abort(403, "Commercial authorization is closed.")
             reserved = db.execute(

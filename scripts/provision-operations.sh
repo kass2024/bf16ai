@@ -24,6 +24,7 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA flashops TO flashops;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA flashops TO flashops;
 GRANT SELECT (id,role,status,deleted_at) ON public.users TO flashops;
 GRANT SELECT (id,name,base_url,models) ON public.channels TO flashops;
+GRANT SELECT (type, channel_id, quota, created_at) ON public.logs TO flashops;
 GRANT SELECT (trade_no,status), INSERT (
     user_id,amount,money,trade_no,payment_method,payment_provider,create_time,complete_time,status
 ) ON public.top_ups TO flashops;

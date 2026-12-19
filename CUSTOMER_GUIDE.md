@@ -1,6 +1,6 @@
 # FlashAPI customer guide
 
-[bf16.tech](https://bf16.tech/) currently shows the setup page. Registration, payments, and public model calls open after launch. Use this guide once the site offers **Create an account**.
+[bf16.tech](https://bf16.tech/) currently shows the product website, API documentation, and service status. Public registration, payments, and model calls open after commercial launch. Private testers use their administrator-issued account through the authorized SSH tunnel.
 
 ## 1. Create and secure your account
 
@@ -10,7 +10,7 @@ Open the FlashAPI homepage and select **Create an account**. Choose a username a
 
 Open **Models & pricing** and copy the exact model ID listed for your account. Review the prices for your group and check how input, cached input, and output tokens are charged. Open **Wallet** to see your available balance and the payment methods offered to your account. [Model and wallet overview](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start).
 
-If Wallet offers M-Pesa, start there. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
+Open **Wallet and payments** to create a FlashAPI deposit order. In private testing, use a simulated order and ask the administrator to confirm it. If the wallet offers M-Pesa, start the process from that page. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
 
 ## 3. Create an API key
 
