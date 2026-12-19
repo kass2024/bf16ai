@@ -52,3 +52,6 @@ def apply_price(identity, model, input_price, cache_price, output_price):
         current = json.loads(options.get(key) or "{}")
         current[model] = float(value)
         update_option(identity, key, json.dumps(current, separators=(",", ":")))
+    modes = json.loads(options.get("billing_setting.billing_mode") or "{}")
+    modes[model] = "ratio"
+    update_option(identity, "billing_setting.billing_mode", json.dumps(modes, separators=(",", ":")))

@@ -33,23 +33,9 @@ def summarize_costs(groups, statements):
 def cash_liability(db):
     """Apply paid quota additions, consumption and documented refunds in time order."""
     return db.execute(
-        """WITH events AS (
-            SELECT user_id, credited_at AS occurred, wallet_units*500000 AS delta, 0 AS ordering
-            FROM flashops.payment_order WHERE mode='commercial' AND credited_at IS NOT NULL
-            UNION ALL
-            SELECT l.user_id,to_timestamp(l.created_at),-l.quota,1 FROM public.logs l
-            WHERE l.type=2 AND l.quota>0 AND EXISTS (
-              SELECT 1 FROM flashops.payment_order p WHERE p.user_id=l.user_id AND p.mode='commercial'
-              AND p.credited_at IS NOT NULL AND p.credited_at <= to_timestamp(l.created_at)+interval '1 second'
-            )
-            UNION ALL
-            SELECT user_id,refunded_at,-wallet_units*500000,2 FROM flashops.payment_order
-            WHERE mode='commercial' AND refunded_at IS NOT NULL
-          ), running AS (
-            SELECT user_id,delta,sum(delta) OVER(PARTITION BY user_id ORDER BY occurred,ordering,delta
-                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) prefix FROM events
-          ), modeled AS (
-            SELECT user_id,sum(delta)-least(0,min(prefix)) AS balance FROM running GROUP BY user_id
+        """WITH modeled AS (
+            SELECT DISTINCT ON (user_id) user_id,balance FROM flashops.cash_events
+            ORDER BY user_id,occurred DESC,priority DESC,tie DESC
           )
           SELECT coalesce(sum(greatest(u.quota,0)) FILTER (WHERE u.deleted_at IS NULL),0) AS wallet_quota,
                  coalesce(sum(least(greatest(u.quota,0),coalesce(m.balance,0))) FILTER (WHERE u.deleted_at IS NULL),0) AS supported_quota,
@@ -77,7 +63,7 @@ def absorbed_cost(db, mode, begin, end):
     ).fetchall()
     statements = {(row["provider_slug"], row["effective_day"]): row["amount_usd"]
                   for row in evidence if row["kind"] == "statement"}
-    category = defaultdict(lambda: ZERO)
+    category = dict.fromkeys(("statement","payment_fee","hosting","operating"), ZERO)
     for row in evidence:
         category[row["kind"]] += row["amount_usd"]
     return summarize_costs(groups, statements), category
@@ -93,22 +79,24 @@ def commercial_movements(db, begin, end):
 
 
 NATIVE_REVENUE = """
-    SELECT l.id,l.user_id,l.token_id,l.model_name,l.quota,l.channel_id,l.upstream_request_id,l.request_id,l.created_at
-    FROM public.logs l JOIN public.users u ON u.id=l.user_id
-    WHERE l.type=2 AND u.role=1 AND l.created_at>=%s AND l.created_at<%s
+    SELECT l.id,l.user_id,l.token_id,l.model_name,l.quota,l.channel_id,l.upstream_request_id,l.request_id,l.created_at,
+           coalesce(cash.earned_quota,0) AS earned_quota
+    FROM public.logs l LEFT JOIN public.users u ON u.id=l.user_id
+    LEFT JOIN flashops.cash_events cash ON cash.log_id=l.id
+    WHERE l.type=2 AND (u.role=1 OR cash.log_id IS NOT NULL) AND l.created_at>=%s AND l.created_at<%s
 """
 
 
 def usage_report(db, mode, begin, end):
     start_ts, end_ts = int(begin.timestamp()), int(end.timestamp())
     total = db.execute(
-        "SELECT coalesce(sum(quota),0) AS quota,count(*) AS calls FROM (" + NATIVE_REVENUE + ") n",
+        "SELECT coalesce(sum(quota),0) AS quota,coalesce(sum(earned_quota),0) AS earned_quota,count(*) AS calls FROM (" + NATIVE_REVENUE + ") n",
         (start_ts,end_ts),
     ).fetchone()
     query = """
       WITH bill AS (""" + NATIVE_REVENUE + """),
       joined AS (
-         SELECT b.id,b.user_id,b.token_id,b.model_name,b.quota,r.correlation,r.kind,r.pricing_period,
+         SELECT b.id,b.user_id,b.token_id,b.model_name,b.quota,b.earned_quota,r.correlation,r.kind,r.pricing_period,
                 r.outcome,r.input_tokens,r.cached_tokens,r.output_tokens,r.provider_request_id,r.rated_cost_usd,
                 a.amount_usd AS confirmed_usd,b.created_at,b.request_id
          FROM bill b LEFT JOIN flashops.request_finance r
@@ -122,20 +110,20 @@ def usage_report(db, mode, begin, end):
     ).fetchall()
     for row in recent:
         cost = row["confirmed_usd"] if row["confirmed_usd"] is not None else row["rated_cost_usd"]
-        revenue = row["quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
+        revenue = row["earned_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
         row.update(revenue_usd=revenue, gross_usd=revenue-cost if cost is not None else None,
                    cost_basis="provider-confirmed" if row["confirmed_usd"] is not None else
                               "usage-rated" if cost is not None else "unmatched")
     dimensions = {}
     for field in ("user_id","token_id","model_name"):
         rows = db.execute(
-            query + f"""SELECT {field} AS item,count(*) AS calls,sum(quota) AS quota,
+            query + f"""SELECT {field} AS item,count(*) AS calls,sum(quota) AS quota,sum(earned_quota) AS earned_quota,
                coalesce(sum(coalesce(confirmed_usd,rated_cost_usd)),0) AS assigned_cost,
                count(*) FILTER (WHERE confirmed_usd IS NULL AND rated_cost_usd IS NULL) AS unmatched
                FROM joined GROUP BY {field} ORDER BY sum(quota) DESC,{field} LIMIT 50""", args,
         ).fetchall()
         for row in rows:
-            row["earned_usd"] = row["quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
+            row["earned_usd"] = row["earned_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
             row["gross_usd"] = row["earned_usd"]-row["assigned_cost"] if not row["unmatched"] else None
         dimensions[field] = rows
     return total,recent,dimensions
@@ -175,7 +163,7 @@ def report(mode, grain, date_text):
             "unmatched_cash_usd": balances["unmatched_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO,
             "negative_wallets": balances["negative_wallets"],
         }
-    earned = total["quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
+    earned = total["earned_quota"] / QUOTA_PER_USD if mode == "commercial" else ZERO
     gross = earned-cost["applied_cost"]
     operating = gross-expenses["payment_fee"]-expenses["hosting"]-expenses["operating"]
     alerts = []

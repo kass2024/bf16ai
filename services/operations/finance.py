@@ -1,6 +1,7 @@
 """Immutable provider rate snapshots, accounting entries and reports."""
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+import json
 from decimal import Decimal
 import re
 from uuid import uuid4
@@ -63,6 +64,39 @@ def save_rate(actor, data):
     return row
 
 
+def assert_native_price(db, provider, retail):
+    options = {row["key"]: row["value"] for row in db.execute(
+        "SELECT key,value FROM flashops.native_rate_settings"
+    ).fetchall()}
+    model = provider["model"]
+
+    def mapping(name):
+        return json.loads(options.get(name) or "{}", parse_float=Decimal, parse_int=Decimal)
+
+    try:
+        model_ratio = mapping("ModelRatio")[model]
+        input_price = 2 * model_ratio
+        native = {
+            "input": input_price,
+            "cached": input_price * mapping("CacheRatio")[model],
+            "output": input_price * mapping("CompletionRatio")[model],
+        }
+        special_groups = mapping("GroupGroupRatio")
+        quota_per_usd = Decimal(options.get("QuotaPerUnit") or "500000")
+        verified = (
+            model not in mapping("ModelPrice")
+            and mapping("billing_setting.billing_mode").get(model) == "ratio"
+            and mapping("GroupRatio").get("default", 1) == 1
+            and not any(isinstance(rule,dict) and rule.get("default",1) != 1 for rule in special_groups.values())
+            and quota_per_usd == 500000
+            and all(abs(native[key]-retail[key]) <= Decimal("0.000000000001") for key in retail)
+        )
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        verified = False
+    if not verified:
+        abort(409, "The model is paused because its gateway prices do not match the saved retail rates.")
+
+
 def begin_request(db, provider, mode):
     moment = datetime.now(timezone.utc)
     revision = current_revision(db, provider["slug"])
@@ -88,6 +122,8 @@ def begin_request(db, provider, mode):
         ceiling = peak
     if provider["kind"] == "openai" and any(retail[field] < ceiling[field] for field in TOKEN_FIELDS):
         abort(409, "The model is paused because its retail rate is below wholesale.")
+    if provider["kind"] == "openai" and provider["native_channel_id"] is not None:
+        assert_native_price(db, provider, retail)
     correlation = uuid4().hex
     db.execute(
         """INSERT INTO flashops.request_finance
