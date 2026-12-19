@@ -127,8 +127,51 @@ services:
       retries: 12
       start_period: 30s
 
+  operations:
+    <<: *runtime
+    build: ./services/operations
+    mem_limit: 200m
+    cpus: 0.50
+    pids_limit: 48
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,size=24m"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      FLASHAPI_MODE: ${FLASHAPI_MODE:-testing}
+      OPS_ENCRYPTION_KEY: ${OPS_ENCRYPTION_KEY:-}
+      OPS_RELAY_TOKEN: ${OPS_RELAY_TOKEN:-}
+      OPS_DB_PASSWORD: ${OPS_DB_PASSWORD:-}
+      OPS_COMMERCIAL_INSTANCE: ${OPS_COMMERCIAL_INSTANCE:-false}
+      OPS_WALLET_KES_RATE: ${OPS_WALLET_KES_RATE:-150}
+      OPS_LIVE_PAYMENTS: ${OPS_LIVE_PAYMENTS:-false}
+      OPS_CALLBACK_ORIGIN: ${OPS_CALLBACK_ORIGIN:-}
+      DARAJA_SANDBOX_ENABLED: ${DARAJA_SANDBOX_ENABLED:-false}
+      DARAJA_SANDBOX_CONSUMER_KEY: ${DARAJA_SANDBOX_CONSUMER_KEY:-}
+      DARAJA_SANDBOX_CONSUMER_SECRET: ${DARAJA_SANDBOX_CONSUMER_SECRET:-}
+      DARAJA_SANDBOX_SHORTCODE: ${DARAJA_SANDBOX_SHORTCODE:-}
+      DARAJA_SANDBOX_PASSKEY: ${DARAJA_SANDBOX_PASSKEY:-}
+      DARAJA_LIVE_CONSUMER_KEY: ${DARAJA_LIVE_CONSUMER_KEY:-}
+      DARAJA_LIVE_CONSUMER_SECRET: ${DARAJA_LIVE_CONSUMER_SECRET:-}
+      DARAJA_LIVE_SHORTCODE: ${DARAJA_LIVE_SHORTCODE:-}
+      DARAJA_LIVE_PASSKEY: ${DARAJA_LIVE_PASSKEY:-}
+    ports:
+      - "127.0.0.1:8010:8080"
+    networks: [data, upstream]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 8
+      start_period: 15s
+
 networks:
   edge:
+    internal: true
+  upstream:
   data:
     internal: true
 

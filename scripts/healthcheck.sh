@@ -5,12 +5,13 @@ cd -- "$(dirname -- "$0")/.."
 for unit in firewalld docker nginx; do
     systemctl is-active --quiet "$unit"
 done
-for service in postgres redis gateway; do
+for service in postgres redis gateway operations; do
     container=$(docker compose ps -q "$service")
     [[ -n "$container" && "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]]
 done
 curl -fsS --max-time 8 http://127.0.0.1:8008/api/status |
     python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("success") else 1)'
+curl -fsS --max-time 8 http://127.0.0.1:8010/healthz >/dev/null
 if [[ -s /etc/letsencrypt/live/bf16.tech/fullchain.pem ]]; then
     openssl x509 -checkend 1814400 -noout -in /etc/letsencrypt/live/bf16.tech/fullchain.pem
     curl -fsS --max-time 8 --resolve bf16.tech:443:127.0.0.1 https://bf16.tech/ >/dev/null

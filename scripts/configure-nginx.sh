@@ -13,7 +13,7 @@ install -d -m 0755 /var/www/flashapi/flash-assets /var/www/flashapi-acme/.well-k
 install -m 0644 frontend/*.html /var/www/flashapi/
 install -m 0644 frontend/flash-assets/* /var/www/flashapi/flash-assets/
 install -m 0644 infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
-install -m 0644 infrastructure/nginx/security.conf infrastructure/nginx/application.conf /etc/nginx/flashapi/
+install -m 0644 infrastructure/nginx/{security,application,operations-private,mpesa-callback}.conf /etc/nginx/flashapi/
 install -m 0644 infrastructure/nginx/acme.conf /etc/nginx/conf.d/flashapi-acme.conf
 install -m 0644 infrastructure/nginx/private.conf /etc/nginx/conf.d/flashapi-private.conf
 restorecon -RF /etc/nginx /var/www/flashapi /var/www/flashapi-acme

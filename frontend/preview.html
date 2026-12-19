@@ -1,3 +1,57 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="FlashAPI is preparing for its first customer release."><title>FlashAPI — In setup</title><link rel="stylesheet" href="/flash-assets/style.css"></head>
-<body class="preview"><main class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><span class="stage">Service status · In setup</span><h1>FlashAPI is in setup.</h1><p>Account registration, API access and payments will open after the platform has been verified.</p></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FlashAPI provides an OpenAI-compatible model gateway for developers in Kenya.">
+  <title>FlashAPI — AI models through one API</title>
+  <link rel="stylesheet" href="/flash-assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/docs">API docs</a>
+      <a href="/status">Status</a>
+      <a href="/support">Support</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>AI models. <span>One API.</span></h1>
+      <p>FlashAPI gives developers in Kenya one OpenAI-compatible endpoint, with API key controls, model pricing, and token usage in a single dashboard.</p>
+      <p>Private testing is underway. Public accounts and payments open after launch approval.</p>
+      <div class="actions">
+        <a class="button primary" href="/docs">Read the API docs</a>
+        <a class="button" href="/status">Check service status</a>
+      </div>
+    </div>
+    <div class="code-panel">
+      <div>OpenAI-compatible endpoint</div>
+      <pre><code>POST /v1/chat/completions
+Authorization: Bearer YOUR_FLASHAPI_KEY
+
+{
+  "model": "YOUR_MODEL_ID",
+  "messages": [
+    {"role": "user", "content": "Hello"}
+  ],
+  "stream": true
+}</code></pre>
+    </div>
+  </section>
+  <section class="resources">
+    <h2>For developers</h2>
+    <div class="cards">
+      <a class="card" href="/docs"><strong>Connect your application</strong><p>Use an OpenAI-compatible SDK or make a direct HTTP request.</p></a>
+      <a class="card" href="/status"><strong>Check availability</strong><p>See whether the public API, account registration, and payments are available.</p></a>
+      <a class="card" href="/support"><strong>Contact support</strong><p>Ask about onboarding and model availability.</p></a>
+    </div>
+  </section>
+</main>
+<footer class="foot"><div class="wrap">FlashAPI · Kenya</div></footer>
+</body>
+</html>

@@ -1,0 +1,40 @@
+:root {
+  color-scheme: dark;
+  --ink: #f2f5ee;
+  --muted: #afc0b5;
+  --ground: #0a1710;
+  --surface: #102219;
+  --line: #2c4940;
+  --accent: #bcf576;
+  font: 16px/1.55 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); }
+a { color: var(--accent); }
+[hidden] { display: none !important; }
+header, main { width: min(1160px, calc(100% - 2rem)); margin: auto; }
+header { min-height: 4.5rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+header > a { font-size: 1.3rem; font-weight: 750; text-decoration: none; }
+nav { display: flex; gap: 1rem; font-size: .92rem; }
+main { padding: 1.5rem 0 4rem; }
+h1 { margin: .5rem 0; font-size: clamp(2rem, 6vw, 3.3rem); letter-spacing: -.04em; }
+h2 { margin: 0 0 .9rem; font-size: 1.28rem; }
+p { color: var(--muted); }
+.panel { margin: 1rem 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); overflow-x: auto; }
+form.panel { max-width: 31rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: end; gap: .6rem 1.1rem; margin: .8rem 0 1.15rem; }
+label { display: grid; gap: .25rem; margin-bottom: .6rem; font-weight: 600; }
+label.check { display: flex; align-items: center; }
+input, select, button { font: inherit; min-width: 0; padding: .53rem .7rem; border-radius: .4rem; border: 1px solid var(--line); }
+input, select { width: 100%; background: var(--ground); color: var(--ink); }
+input[type="checkbox"] { width: auto; }
+button { color: #142017; background: var(--accent); cursor: pointer; font-weight: 700; }
+button:disabled { opacity: .55; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+details { margin-top: 1rem; }
+summary { cursor: pointer; margin-bottom: .7rem; }
+#notice { color: var(--accent); min-height: 1.5rem; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { padding: .65rem .5rem; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .45rem; }

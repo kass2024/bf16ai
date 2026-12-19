@@ -17,9 +17,11 @@ if [[ ! -e .env ]]; then
 fi
 [[ -f .env && ! -L .env && "$(stat -c '%u:%a' .env)" == "$(id -u):600" ]]
 docker compose config --quiet
-docker compose pull
+docker compose pull postgres redis gateway
 docker compose up -d --wait --wait-timeout 180 postgres redis
 docker compose up -d --wait --wait-timeout 240 gateway
+bash scripts/provision-operations.sh
+docker compose up -d --build --wait --wait-timeout 120 operations
 docker compose ps
 curl --fail --silent --show-error http://127.0.0.1:3000/api/status |
     python3 -c 'import json, sys; r = json.load(sys.stdin); sys.exit(0 if r.get("success") else 1)'
