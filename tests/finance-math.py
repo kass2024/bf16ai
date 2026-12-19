@@ -6,6 +6,7 @@ import unittest
 from finance import read_statements
 from finance_math import bounds, build_retail, rate_window, rates, token_cost, unit_margin, usage_tokens
 from finance_reports import summarize_costs
+from providers import public_completion
 
 
 class FinanceMath(unittest.TestCase):
@@ -65,6 +66,20 @@ class FinanceMath(unittest.TestCase):
             list(read_statements("date,amount\n2026-12-19,1.00"))
         with self.assertRaises(ValueError):
             list(read_statements("date,provider_slug,amount,currency,reference\n2026-12-19,deepseek-flash,1,USD"))
+
+    def test_customer_response_keeps_usage_without_provider_financial_fields(self):
+        upstream = {
+            "id": "example", "object": "chat.completion.chunk", "provider_key": "private",
+            "choices": [{"index": 0, "delta": {"content": "sample", "reasoning_content": "reason", "cost": 3}}],
+            "usage": {"prompt_tokens": 6, "completion_tokens": 3, "wholesale_cost_usd": "0.03",
+                      "prompt_tokens_details": {"cached_tokens": 2, "cache_cost": 5}},
+        }
+        result = public_completion(upstream, "retail-model")
+        self.assertEqual(result["model"], "retail-model")
+        self.assertNotIn("provider_key", result)
+        self.assertEqual(result["usage"], {"prompt_tokens": 6, "completion_tokens": 3,
+                                          "prompt_tokens_details": {"cached_tokens": 2}})
+        self.assertEqual(result["choices"], [{"index": 0, "delta": {"content": "sample", "reasoning_content": "reason"}}])
 
     def test_statement_overrides_rated_without_double_count(self):
         rows = [

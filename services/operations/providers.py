@@ -105,6 +105,48 @@ def chat_payload(body, model):
     return payload
 
 
+def public_completion(output, model):
+    """Keep the text chat contract and discard upstream billing metadata."""
+    def fields(data, names, expected):
+        if not isinstance(data, dict):
+            return {}
+        return {name: data[name] for name in names if name in data and type(data[name]) in expected}
+
+    result = fields(output, ("id", "object", "system_fingerprint", "service_tier"), (str, type(None)))
+    result.update(fields(output, ("created",), (int,)))
+    result["model"] = model
+    choices = output.get("choices")
+    if isinstance(choices, list):
+        result["choices"] = []
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            public_choice = fields(choice, ("index",), (int,))
+            public_choice.update(fields(choice, ("finish_reason",), (str, type(None))))
+            for name in ("message", "delta"):
+                if isinstance(choice.get(name), dict):
+                    public_choice[name] = fields(
+                        choice[name], ("role", "content", "refusal", "reasoning_content"), (str, type(None)),
+                    )
+            result["choices"].append(public_choice)
+    if "usage" in output:
+        usage = output["usage"]
+        if isinstance(usage, dict):
+            public_usage = fields(usage, ("prompt_tokens", "completion_tokens", "total_tokens",
+                                          "prompt_cache_hit_tokens", "prompt_cache_miss_tokens"), (int,))
+            for name, counts in (
+                ("prompt_tokens_details", ("cached_tokens", "audio_tokens")),
+                ("completion_tokens_details", ("reasoning_tokens", "audio_tokens", "accepted_prediction_tokens",
+                                               "rejected_prediction_tokens")),
+            ):
+                if isinstance(usage.get(name), dict):
+                    public_usage[name] = fields(usage[name], counts, (int,))
+            result["usage"] = public_usage
+        elif usage is None:
+            result["usage"] = None
+    return result
+
+
 def wallet_cost(provider, prompt, cached, completion, prefix):
     return (
         (prompt - cached) * provider[f"{prefix}_input"]
@@ -227,7 +269,7 @@ def relay(slug, body, cipher):
             upstream_id = upstream_id or output.get("id")
             usage = output.get("usage")
             record(provider, usage)
-            result = jsonify(output)
+            result = jsonify(public_completion(output, provider["model"]))
             result.headers["X-Oneapi-Request-Id"] = attempt[0]
             return result
         if "text/event-stream" not in upstream.getheader("Content-Type", ""):
@@ -252,15 +294,23 @@ def relay(slug, body, cipher):
                 if not line or len(line) > min(65536, remaining):
                     break
                 remaining -= len(line)
-                if line.startswith(b"data: ") and line.strip() != b"data: [DONE]":
-                    try:
-                        event = json.loads(line[6:])
-                        upstream_identifier = upstream_identifier or event.get("id")
-                        if isinstance(event.get("usage"), dict):
-                            usage = event["usage"]
-                    except (ValueError, AttributeError):
-                        pass
-                yield line
+                if not line.startswith(b"data:"):
+                    continue
+                raw = line[5:].strip()
+                if raw == b"[DONE]":
+                    yield b"data: [DONE]\n\n"
+                    break
+                try:
+                    event = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                upstream_identifier = upstream_identifier or event.get("id")
+                if isinstance(event.get("usage"), dict):
+                    usage = event["usage"]
+                public_event = public_completion(event, provider["model"])
+                yield b"data: " + json.dumps(public_event).encode() + b"\n\n"
         finally:
             conn.close()
             finance.finish_request(attempt, usage, upstream_identifier)
