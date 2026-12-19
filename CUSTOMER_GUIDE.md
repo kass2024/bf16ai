@@ -1,9 +1,55 @@
-# Customer guide
+# FlashAPI customer guide
 
-FlashAPI is preparing for launch. After registration opens, verify your email and sign in. In the dashboard, open the marketplace to check model availability and applicable pricing. Check Wallet for available top-up methods and balance before issuing a model call.
+[bf16.tech](https://bf16.tech/) currently shows the setup page. Registration, payments, and public model calls open after launch. Use this guide once the site offers **Create an account**.
 
-Create a model key in API Keys and restrict its scope, expiry and quota for your application. Store it using your application's secret manager. Check Usage Logs for activity and token charges. Revoke a key if it is lost or no longer needed.
+## 1. Create and secure your account
 
-The public site shows the current availability. Support contact details will be presented on the service when the business provides them.
+Open the FlashAPI homepage and select **Create an account**. Choose a username and a unique password. Request a verification code, enter the code from your email, and complete registration. Sign in with your username and password. If the verification email is delayed, check your spam folder and confirm the address before requesting a new code. Use **Forgot password** on the sign-in page if you need to reset your password. After signing in, open your profile to manage your password, two-factor authentication, and active sessions. [Registration and login](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth).
 
-- [New API customer quick start](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start)
+## 2. Choose a model and fund your wallet
+
+Open **Models & pricing** and copy the exact model ID listed for your account. Review the prices for your group and check how input, cached input, and output tokens are charged. Open **Wallet** to see your available balance and the payment methods offered to your account. [Model and wallet overview](https://docs.newapi.pro/en/docs/guide/feature-guide/user/quick-start).
+
+If Wallet offers M-Pesa, start there. Check the amount and payment details before confirming. Keep the M-Pesa receipt reference and check the payment status and wallet balance. If payment has left your M-Pesa account and the wallet still shows it as pending, contact support with the receipt reference, amount in KES, and payment time before paying again. Keep your M-Pesa PIN and verification codes private.
+
+## 3. Create an API key
+
+In the dashboard sidebar, open **API Keys** and select **Create API Key**. Name it for the application or environment, select the models it needs, and set a usage limit and expiration. If your application has a fixed outbound IP address and FlashAPI offers IP restrictions, you can add it to the key. Copy the key into your application's secret store. Use a different key for each application or environment so you can revoke one independently. [API key management](https://docs.newapi.pro/en/docs/guide/feature-guide/user/token).
+
+## 4. Send your first request
+
+Start in **Playground** if you want to test a model in the browser. To test it from Windows PowerShell, replace `deepseek-flash` with the ID shown in your marketplace if it differs. The first command prompts for your FlashAPI key without showing it.
+
+```powershell
+$key = Read-Host "FlashAPI API key" -AsSecureString
+try {
+    $bearer = [Net.NetworkCredential]::new('', $key).Password
+    $headers = @{ Authorization = "Bearer $bearer" }
+    $body = @{
+        model = 'deepseek-flash'
+        messages = @(@{ role = 'user'; content = 'Reply with one short greeting.' })
+        stream = $false
+    } | ConvertTo-Json -Depth 4
+    $response = Invoke-RestMethod -Method Post -TimeoutSec 60 `
+        -Uri 'https://bf16.tech/v1/chat/completions' `
+        -Headers $headers -ContentType 'application/json' -Body $body
+    $response.choices[0].message.content
+} finally {
+    Remove-Variable -Name key,bearer,headers -ErrorAction SilentlyContinue
+}
+```
+
+For an OpenAI-compatible SDK, set the base URL to `https://bf16.tech/v1` and use your FlashAPI key. See [API documentation](API_DOCUMENTATION.md) for model discovery and streaming.
+
+## 5. Track charges and troubleshoot
+
+| What you see | What to check |
+| --- | --- |
+| An unexpected charge | Open **Usage Logs**. Compare the timestamp, model, key, and token counts with the request your application sent. |
+| Invalid key or HTTP 401 | Check your base URL, key, expiry, and whether the key was revoked. |
+| Model unavailable or access denied | Use the exact model ID in **Models & pricing** and check your key's model and IP restrictions. |
+| Insufficient balance or quota | Check both **Wallet** and the key's own spending limit. |
+| HTTP 429 | Slow down and retry with increasing delays. Honor `Retry-After` if the response includes it. |
+| Missing payment credit | Keep the original receipt and use the contact shown on the site's **Support** page. |
+
+If a key is exposed, revoke it in **API Keys**, create a replacement, and update your application. Include the request ID, timestamp, model, and error code in a support request when available. Keep your full key, password, PIN, and verification codes out of support messages. [Usage Logs](https://docs.newapi.pro/en/docs/guide/feature-guide/user/log).

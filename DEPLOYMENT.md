@@ -2,7 +2,7 @@
 
 The dedicated code checkout lives at /opt/flashapi. Run scripts/deploy.sh there to validate Compose, pull the pinned images and start PostgreSQL and Redis before starting New API. The script creates the root-owned .env on a fresh host. Existing secrets and named volumes persist on repeat deployments.
 
-Use scripts/configure-nginx.sh to install the static site, ACME webroot and private application proxy. DNS for bf16.tech already resolves to the VPS. scripts/enable-preview-https.sh uses Certbot with HTTP-01 and installs the public setup page. The Nginx configuration in infrastructure/nginx/public-app.conf requires a reviewed commercial-launch change. Before enabling it, set secure session cookies, the exact HTTPS origin, verified proxy trust and registration requirements, and recheck the approval gates in PRODUCTION_AUDIT.md.
+Use scripts/configure-nginx.sh to install the static site, ACME webroot and private application proxy. DNS for bf16.tech already resolves to the VPS. scripts/enable-preview-https.sh uses Certbot with HTTP-01 and installs the public setup page. The Nginx configuration in infrastructure/nginx/public-app.conf requires a reviewed commercial-launch change. Before enabling it, set secure session cookies, the exact HTTPS origin, verified proxy trust and registration requirements, and follow the [production launch runbook](PRODUCTION_RUNBOOK.md).
 
 Visit the private console through an SSH tunnel. If SSH prompts for the server identity, compare the ED25519 fingerprint with SHA256:oMQyweE/Lk/BPzV2usjyNtmI2XVO+YAe4xiAgGY9Lcs, which the operator confirmed.
 

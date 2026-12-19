@@ -5,3 +5,5 @@ The 2026-12-19 change set prepared the dedicated AlmaLinux 9.9 VPS and served th
 Work remains on business-specific policies and support, SMTP verification, authorized DeepSeek configuration, real end-to-end billing, automated M-Pesa verification and reconciliation, currency and profit reporting, and the separately approved public launch. Current payment work covers a staged deposit migration and a sandbox Daraja test client. See PRODUCTION_AUDIT.md for the verification record.
 
 The Let's Encrypt renewal dry run passed. The daily PostgreSQL backup and isolated restore unit completed on the VPS. Eight concurrent test submissions converged on one sandbox receipt. The private stack recovered after a Docker restart and retained its users. A lightweight HTTP smoke run passed all 40 requests.
+
+The [customer guide](CUSTOMER_GUIDE.md) and [production launch runbook](PRODUCTION_RUNBOOK.md) now document the customer journey, the operator-only HTTPS pilot, acceptance checks, and recovery steps. The guides are available in the local checkout.
