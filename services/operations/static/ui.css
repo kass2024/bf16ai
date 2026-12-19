@@ -161,6 +161,10 @@ body.auth-body { background: radial-gradient(1000px 700px at 15% 0%, #12301f 0%,
 .auth-form details { margin-top: .2rem; }
 .auth-form details .fields { grid-template-columns: 1fr; margin: .6rem 0; }
 .auth-form > button[type="submit"] { margin-top: .2rem; padding: .72rem 1rem; }
+.code-row { display: flex; align-items: end; gap: .6rem; }
+.code-row label { flex: 1 1 auto; margin: 0; }
+.code-row button { flex: 0 0 auto; }
+.auth-mode { margin-bottom: .6rem; }
 .auth-notice { min-height: 1.5rem; margin: .4rem 0 1rem; color: var(--accent); font-size: .92rem; }
 .auth-notice.error { color: var(--danger); }
 .auth-mode { display: inline-flex; margin-bottom: .6rem; }

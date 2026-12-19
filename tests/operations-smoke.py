@@ -107,10 +107,13 @@ def main():
 
     candidate = {"username": "pilot" + secrets.token_hex(3), "password": secrets.token_urlsafe(20)}
     registration = option_value(root, "RegisterEnabled")
+    verification = option_value(root, "EmailVerificationEnabled")
     set_option(root, "RegisterEnabled", "true")
+    set_option(root, "EmailVerificationEnabled", "false")
     try:
         okay("/api/user/register", candidate)
     finally:
+        set_option(root, "EmailVerificationEnabled", verification)
         set_option(root, "RegisterEnabled", registration)
     user = login(candidate)
     assert current_quota(user) == 0

@@ -34,11 +34,14 @@ def main():
     assert providers.MODE == "testing", "This verification is private to testing."
     root = identity(json.load(sys.stdin))
     customer = {"username": "stk" + secrets.token_hex(4), "password": secrets.token_urlsafe(18)}
+    options = {item["key"]: item["value"] for item in gateway.api("/api/option/", identity=root)}
     gateway.update_option(root, "RegisterEnabled", "true")
+    gateway.update_option(root, "EmailVerificationEnabled", "false")
     try:
         gateway.api("/api/user/register", body=customer)
     finally:
-        gateway.update_option(root, "RegisterEnabled", "false")
+        gateway.update_option(root, "EmailVerificationEnabled", options.get("EmailVerificationEnabled", "false"))
+        gateway.update_option(root, "RegisterEnabled", options.get("RegisterEnabled", "false"))
     customer = identity(customer)
 
     issued = {}

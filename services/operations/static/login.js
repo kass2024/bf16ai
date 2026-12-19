@@ -46,6 +46,39 @@ function run(trigger, action) {
 }
 
 let session;
+let emailVerification = true;
+
+async function loadPublicStatus() {
+  try {
+    const response = await fetch("/api/status", { headers: { Accept: "application/json" } });
+    const payload = await response.json();
+    emailVerification = Boolean(payload?.data?.email_verification);
+  } catch (_error) {
+    emailVerification = true;
+  }
+  const hint = get("sign-up")?.querySelector(".hint");
+  if (hint && !emailVerification) {
+    hint.textContent = "Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.";
+  }
+}
+
+function sendCode() {
+  const form = get("sign-up");
+  const email = String(form.elements.email.value || "").trim();
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    notice("Enter a valid email address first.", true);
+    return;
+  }
+  const trigger = get("send-code");
+  run(trigger, async () => {
+    const response = await fetch("/api/verification?email=" + encodeURIComponent(email), { headers: { Accept: "application/json" } });
+    const payload = await response.json();
+    if (!response.ok || payload.success === false) {
+      throw new Error(payload.message || "The verification email could not be sent.");
+    }
+    notice("Verification code sent. Check your inbox, then enter the code.");
+  });
+}
 
 async function enter(identity) {
   session = identity;
@@ -74,6 +107,7 @@ function showTab(which) {
 
 get("tab-signin").addEventListener("click", () => showTab("signin"));
 get("tab-signup").addEventListener("click", () => showTab("signup"));
+get("send-code").addEventListener("click", sendCode);
 
 get("sign-in").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -107,12 +141,20 @@ get("sign-up").addEventListener("submit", (event) => {
   const data = new FormData(form);
   return run(event.submitter, async () => {
     const username = String(data.get("username") || "").trim();
+    const email = String(data.get("email") || "").trim();
+    const code = String(data.get("code") || "").trim();
     const password = String(data.get("password") || "");
     if (password !== String(data.get("confirm") || "")) throw new Error("The passwords do not match.");
     if (password.length < 8) throw new Error("Use at least 8 characters for the password.");
-    await json("/api/user/register", { username, password });
+    const body = { username, password, email };
+    if (emailVerification) {
+      if (!code) throw new Error("Enter the verification code sent to your email.");
+      body.verification_code = code;
+    }
+    await json("/api/user/register", body);
     form.elements.password.value = "";
     form.elements.confirm.value = "";
+    form.elements.code.value = "";
     const response = await json("/api/user/login", { username, password });
     const auth = response.data;
     if (auth?.access_token && auth?.user?.id) {
@@ -125,6 +167,7 @@ get("sign-up").addEventListener("submit", (event) => {
   });
 });
 
+loadPublicStatus();
 if (location.pathname.replace(/\/+$/, "") === "/register") showTab("signup");
 const params = new URLSearchParams(location.search);
 if (params.get("mode") === "signup") showTab("signup");

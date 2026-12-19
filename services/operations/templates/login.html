@@ -40,7 +40,7 @@
 
       <form id="sign-in" class="auth-form">
         <h2>Welcome back</h2>
-        <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
+        <label>Username or email<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
         <button type="submit">Sign in</button>
         <details>
@@ -56,11 +56,16 @@
 
       <form id="sign-up" class="auth-form" hidden>
         <h2>Create your account</h2>
-        <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
-        <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
-        <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="20"></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="50"></label>
+        <div class="code-row">
+          <label>Verification code<input name="code" inputmode="numeric" maxlength="10" placeholder="6-digit code"></label>
+          <button id="send-code" type="button" class="ghost">Send code</button>
+        </div>
+        <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+        <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
         <button type="submit">Create account</button>
-        <p class="hint">Registration creates a customer account with an empty prepaid wallet. Add credit in the console before sending requests.</p>
+        <p class="hint">We email a verification code to confirm your address. Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.</p>
       </form>
     </div>
   </section>

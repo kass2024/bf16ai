@@ -16,6 +16,7 @@ const VIEW_TITLES = {
   providers: "Models and providers",
   authorization: "Provider authorizations",
   payments: "Payments and reconciliation",
+  email: "Email and SMTP",
   commercial: "Commercial access",
   finance: "Financial management",
 };
@@ -218,6 +219,36 @@ async function refresh() {
       ? "Commercial access is open. Paid payments are " + (state.commercial.paid_payments_enabled ? "enabled." : "closed.")
       : "Commercial access is closed.";
   }
+  const deepseekState = get("deepseek-account-state");
+  if (deepseekState) {
+    const routes = providers.filter((row) => row.kind === "openai" && (String(row.slug).startsWith("deepseek") || String(row.base_url || "").includes("api.deepseek.com")));
+    const stored = routes.filter((row) => row.has_key).length;
+    deepseekState.textContent = routes.length
+      ? stored + " of " + routes.length + " DeepSeek routes have a stored key" + (stored ? "." : " — enter the main account key.")
+      : "No DeepSeek routes are configured.";
+    const form = get("deepseek-account");
+    if (form && routes.length) form.elements.base_url.value = routes[0].base_url || "https://api.deepseek.com";
+  }
+  if (get("email-settings")) {
+    try {
+      const email = await json("/flashapi/api/email");
+      const form = get("email-settings");
+      form.elements.host.value = email.host || "";
+      form.elements.port.value = email.port || 465;
+      form.elements.username.value = email.username || "";
+      form.elements.from_address.value = email.from_address || "";
+      form.elements.system_name.value = email.system_name || "FlashAPI";
+      form.elements.secure.checked = Boolean(email.secure);
+      form.elements.starttls.checked = Boolean(email.starttls);
+      form.elements.verification.checked = Boolean(email.verification);
+      form.elements.password.value = "";
+      get("email-state").textContent = (email.host ? "Configured host: " + email.host + ":" + email.port : "SMTP is not configured yet.")
+        + " · password " + (email.has_password ? "stored" : "not set")
+        + " · email verification " + (email.verification ? "required" : "optional") + ".";
+    } catch (error) {
+      get("email-state").textContent = error.message;
+    }
+  }
 }
 
 async function refreshAll(populateFinance = false) {
@@ -281,6 +312,31 @@ onForm("provider", async (values, form) => {
   await json("/flashapi/api/providers", values);
   await refreshAll(false);
   notice("Provider saved. Apply it to the gateway before use.");
+});
+
+onForm("deepseek-account", async (values, form) => {
+  form.elements.api_key.value = "";
+  const result = await json("/flashapi/api/deepseek/account", values);
+  await refreshAll(false);
+  notice("DeepSeek main account key saved for " + result.slugs.join(", ") + ". Apply unpriced routes to the gateway before use.");
+});
+
+onForm("email-settings", async (values, form) => {
+  const payload = {
+    host: values.host,
+    port: Number(values.port),
+    username: values.username,
+    password: values.password,
+    from_address: values.from_address,
+    system_name: values.system_name,
+    secure: values.secure === "on",
+    starttls: values.starttls === "on",
+    verification: values.verification === "on",
+  };
+  await json("/flashapi/api/email", payload);
+  form.elements.password.value = "";
+  await refreshAll(false);
+  notice("Email settings saved.");
 });
 
 onForm("authorization", async ({ slug, ...values }) => {

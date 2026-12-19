@@ -18,6 +18,7 @@
       <button type="button" class="nav-item" data-view="providers">Models &amp; providers</button>
       <button type="button" class="nav-item" data-view="authorization">Authorizations</button>
       <button type="button" class="nav-item" data-view="payments">Payments</button>
+      <button type="button" class="nav-item" data-view="email">Email &amp; SMTP</button>
       <button type="button" class="nav-item" data-view="commercial">Commercial</button>
       <button type="button" class="nav-item" data-view="finance">Finance</button>
     </nav>
@@ -59,6 +60,18 @@
       </section>
 
       <section id="view-providers" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>DeepSeek main account</h2>
+            <span id="deepseek-account-state" class="hint"></span>
+          </div>
+          <p>Set the DeepSeek platform API key once for every DeepSeek route. The key is encrypted at rest and never returned to the browser.</p>
+          <form id="deepseek-account" class="fields">
+            <label>Base URL<input name="base_url" type="url" placeholder="https://api.deepseek.com" value="https://api.deepseek.com" required></label>
+            <label>DeepSeek API key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-…" required></label>
+            <button type="submit">Save DeepSeek account</button>
+          </form>
+        </section>
         <section class="panel">
           <div class="panel-head">
             <h2>Add or edit an AI provider</h2>
@@ -125,6 +138,29 @@
         <section class="panel">
           <div class="panel-head"><h2>Payment orders</h2><span class="hint">Testing and commercial data are separated by mode.</span></div>
           <div id="orders"></div>
+        </section>
+      </section>
+
+      <section id="view-email" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Email delivery (SMTP)</h2>
+            <span class="hint">Used by the gateway for verification and password-reset emails.</span>
+          </div>
+          <p>Outgoing mail is sent with the configured SMTP account. The sender header uses the display name and From address below. The password is stored privately and never returned to the browser.</p>
+          <form id="email-settings" class="fields">
+            <label>SMTP host<input name="host" placeholder="mail.privateemail.com" required></label>
+            <label>SMTP port<input name="port" type="number" min="1" max="65535" value="465" required></label>
+            <label>SMTP username<input name="username" type="email" placeholder="info@bf16.tech" required></label>
+            <label>SMTP password<input name="password" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></label>
+            <label>From address<input name="from_address" type="email" placeholder="info@bf16.tech" required></label>
+            <label>Sender display name<input name="system_name" maxlength="60" placeholder="BF16" required></label>
+            <label class="check"><input name="secure" type="checkbox">Implicit TLS (SSL, typically port 465)</label>
+            <label class="check"><input name="starttls" type="checkbox">STARTTLS (typically port 587)</label>
+            <label class="check"><input name="verification" type="checkbox">Require email verification for registration</label>
+            <button type="submit">Save email settings</button>
+          </form>
+          <p id="email-state" class="hint"></p>
         </section>
       </section>
 

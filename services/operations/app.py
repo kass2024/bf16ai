@@ -183,6 +183,123 @@ def gate():
     abort(403, "Commercial access is closed.")
 
 
+EMAIL_ADDRESS = re.compile(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+")
+SMTP_HOST = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+")
+
+
+def gateway_options(identity):
+    options = gateway.api("/api/option/", identity=identity) or []
+    return {
+        item["key"]: item["value"]
+        for item in options
+        if isinstance(item, dict) and isinstance(item.get("key"), str)
+    }
+
+
+@app.get("/flashapi/api/email")
+@authenticated(root=True)
+def email_settings(identity, _user):
+    values = gateway_options(identity)
+    try:
+        port = int(values.get("SMTPPort") or 0)
+    except (TypeError, ValueError):
+        port = 0
+    return jsonify(
+        host=values.get("SMTPServer", ""),
+        port=port,
+        secure=values.get("SMTPSSLEnabled") == "true",
+        starttls=values.get("SMTPStartTLSEnabled") == "true",
+        username=values.get("SMTPAccount", ""),
+        from_address=values.get("SMTPFrom", ""),
+        system_name=values.get("SystemName", "FlashAPI"),
+        has_password=bool(values.get("SMTPToken")),
+        verification=values.get("EmailVerificationEnabled") == "true",
+    )
+
+
+@app.post("/flashapi/api/email")
+@authenticated(root=True)
+def save_email_settings(identity, _user):
+    data = json_body()
+    host = data.get("host")
+    host = host.strip() if isinstance(host, str) else ""
+    username = data.get("username")
+    username = username.strip() if isinstance(username, str) else ""
+    from_address = data.get("from_address")
+    from_address = from_address.strip() if isinstance(from_address, str) else ""
+    system_name = data.get("system_name")
+    system_name = system_name.strip() if isinstance(system_name, str) else ""
+    port = data.get("port")
+    password = data.get("password")
+    secure = data.get("secure")
+    starttls = data.get("starttls")
+    verification = data.get("verification")
+    if not host or len(host) > 255 or not SMTP_HOST.fullmatch(host):
+        abort(400, "Enter a valid SMTP host name.")
+    if type(port) is not int or not 1 <= port <= 65535:
+        abort(400, "Enter a valid SMTP port.")
+    if not EMAIL_ADDRESS.fullmatch(username) or not EMAIL_ADDRESS.fullmatch(from_address):
+        abort(400, "Enter valid SMTP account and From email addresses.")
+    if not 1 <= len(system_name) <= 60 or any(ord(char) < 32 for char in system_name):
+        abort(400, "Enter a short sender display name.")
+    if any(type(value) is not bool for value in (secure, starttls, verification)):
+        abort(400, "Choose TLS, STARTTLS and verification settings.")
+    if secure and starttls:
+        abort(400, "Use either implicit TLS or STARTTLS, not both.")
+    if password is None:
+        password = ""
+    if not isinstance(password, str) or len(password) > 200 or re.search(r"[\r\n]", password):
+        abort(400, "Enter a valid SMTP password.")
+    values = {
+        "EmailProvider": "smtp",
+        "SMTPServer": host,
+        "SMTPPort": str(port),
+        "SMTPAccount": username,
+        "SMTPFrom": from_address,
+        "SMTPSSLEnabled": "true" if secure else "false",
+        "SMTPStartTLSEnabled": "true" if starttls else "false",
+        "EmailVerificationEnabled": "true" if verification else "false",
+        "SystemName": system_name,
+    }
+    with transaction() as db:
+        existing = gateway_options(identity)
+        token = password or existing.get("SMTPToken", "")
+        if not token:
+            abort(409, "Enter the SMTP password for the first setup.")
+        values["SMTPToken"] = token
+        for key, value in values.items():
+            gateway.update_option(identity, key, value)
+        audit(db, "email.smtp_saved", identity[1], host)
+    return jsonify(updated=True, has_password=True, verification=verification)
+
+
+@app.post("/flashapi/api/deepseek/account")
+@authenticated(root=True)
+def save_deepseek_account(identity, _user):
+    data = json_body()
+    base = data.get("base_url") or "https://api.deepseek.com"
+    providers.origin(base)
+    key = data.get("api_key")
+    if not isinstance(key, str) or not 20 <= len(key) <= 2048 or re.search(r"[\r\n\s]", key):
+        abort(400, "Enter the DeepSeek main account API key.")
+    secret = CIPHER.encrypt(key.encode())
+    with transaction() as db:
+        rows = db.execute(
+            """UPDATE flashops.provider
+               SET secret=%s, base_url=%s, last_result='unverified', last_checked_at=NULL,
+                   requests_remaining=0, allow_until=NULL, approval_reference=NULL, updated_at=now()
+               WHERE kind='openai' AND (slug LIKE 'deepseek%%'
+                     OR lower(coalesce(base_url,'')) LIKE 'https://api.deepseek.com%%')
+               RETURNING slug""",
+            (secret, base),
+        ).fetchall()
+        if not rows:
+            abort(404, "No DeepSeek provider route is configured.")
+        slugs = sorted(row["slug"] for row in rows)
+        audit(db, "provider.deepseek_account_saved", identity[1], ",".join(slugs))
+    return jsonify(slugs=slugs, base_url=base, has_key=True)
+
+
 @app.get("/flashapi/api/status")
 @authenticated()
 def portal_status(identity, user):

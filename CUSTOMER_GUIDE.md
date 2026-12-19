@@ -4,7 +4,7 @@
 
 ## 1. Create and secure your account
 
-Open the FlashAPI homepage and select **Create an account**, or open `/register`. Choose a username and a unique password and create the account. Sign in at `/login` with the same username and password. If email verification is enabled for the deployment, enter the code from your email and complete verification. If the verification email is delayed, check your spam folder and confirm the address before requesting a new code. After signing in, open the gateway dashboard profile to manage your password, two-factor authentication, and active sessions. [Registration and login](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth).
+Open the FlashAPI homepage and select **Create an account**, or open `/register`. Choose a username, enter your email address, request a verification code with **Send code**, enter the six-digit code from your inbox, and choose a unique password. Create the account and sign in at `/login` with either your username or email address. The deployment sends the verification code with its configured SMTP sender. If the verification email is delayed, check your spam folder and confirm the address before requesting a new code. After signing in, open the gateway dashboard profile to manage your password, two-factor authentication, and active sessions. [Registration and login](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth).
 
 ## 2. Choose a model and fund your wallet
 
