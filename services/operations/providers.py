@@ -40,6 +40,7 @@ def origin(base):
             target.scheme != "https" or not target.hostname or target.username or target.password
             or target.query or target.fragment or target.port not in (None, 443)
             or not re.fullmatch(r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+", target.hostname)
+            or target.hostname.rsplit(".", 1)[-1].isdigit()
             or not re.fullmatch(r"(?:/[a-zA-Z0-9._~-]+)*/?", target.path)
             or any(segment in (".", "..") for segment in target.path.split("/"))
         ):
