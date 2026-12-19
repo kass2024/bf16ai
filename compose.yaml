@@ -110,11 +110,7 @@ services:
     volumes:
       - gateway_data:/data
       - gateway_logs:/var/log/new-api
-    ports:
-      - "127.0.0.1:3000:3000"
-    networks:
-      - edge
-      - data
+    networks: [data]
     depends_on:
       postgres:
         condition: service_healthy
@@ -129,6 +125,7 @@ services:
 
   operations:
     <<: *runtime
+    image: flashapi-operations:local
     build: ./services/operations
     mem_limit: 200m
     cpus: 0.50
@@ -143,7 +140,7 @@ services:
       OPS_RELAY_TOKEN: ${OPS_RELAY_TOKEN:-}
       OPS_DB_PASSWORD: ${OPS_DB_PASSWORD:-}
       OPS_COMMERCIAL_INSTANCE: ${OPS_COMMERCIAL_INSTANCE:-false}
-      OPS_WALLET_KES_RATE: ${OPS_WALLET_KES_RATE:-150}
+      OPS_WALLET_KES_RATE: ${OPS_WALLET_KES_RATE:-}
       OPS_LIVE_PAYMENTS: ${OPS_LIVE_PAYMENTS:-false}
       OPS_CALLBACK_ORIGIN: ${OPS_CALLBACK_ORIGIN:-}
       DARAJA_SANDBOX_ENABLED: ${DARAJA_SANDBOX_ENABLED:-false}
@@ -168,10 +165,34 @@ services:
       retries: 8
       start_period: 15s
 
+  gateway-ingress:
+    <<: *runtime
+    image: flashapi-operations:local
+    pull_policy: never
+    mem_limit: 32m
+    cpus: 0.20
+    pids_limit: 64
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    entrypoint: ["socat", "TCP-LISTEN:3000,reuseaddr,fork", "TCP:gateway:3000,connect-timeout=5"]
+    command: []
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [data, ingress]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/api/status', timeout=4)"]
+      interval: 15s
+      timeout: 6s
+      retries: 8
+      start_period: 10s
+
 networks:
-  edge:
-    internal: true
   upstream:
+  ingress:
   data:
     internal: true
 

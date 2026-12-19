@@ -83,7 +83,7 @@ def require_payment_mode(db, method):
 def create_order(customer, units, method):
     if type(units) is not int or units not in PACKAGES or method not in {"simulated", "daraja", "manual"}:
         abort(400, "Choose an available payment package and method.")
-    rate = Decimal(os.environ.get("OPS_WALLET_KES_RATE", "150" if MODE == "testing" else "0"))
+    rate = Decimal(os.environ.get("OPS_WALLET_KES_RATE") or ("150" if MODE == "testing" else "0"))
     minor = int(rate * 100 * units)
     if not 0 < rate <= 10000 or minor < 100 or (method == "daraja" and minor % 100):
         abort(409, "The configured package does not match the payment currency rules.")

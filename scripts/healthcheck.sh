@@ -5,7 +5,7 @@ cd -- "$(dirname -- "$0")/.."
 for unit in firewalld docker nginx; do
     systemctl is-active --quiet "$unit"
 done
-for service in postgres redis gateway operations; do
+for service in postgres redis gateway operations gateway-ingress; do
     container=$(docker compose ps -q "$service")
     [[ -n "$container" && "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]]
 done
