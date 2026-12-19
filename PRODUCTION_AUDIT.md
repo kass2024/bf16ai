@@ -14,3 +14,6 @@ The private deployment and the HTTPS setup page are staging milestones. Commerci
 | Legal and support | Business identity, public policies, refund terms and support contact are pending. |
 | SSH | Operator retained existing root SSH access. |
 | Release selection | New API v1.0.0-rc.53 is a release candidate. Verify upstream stable release availability and production suitability before launch. |
+| Renewal and recovery | Let's Encrypt renewal dry run passed. The daily systemd unit created a checked PostgreSQL dump and restored 38 public tables and three test and administrator users to a scratch database. Docker restart recovered all containers and preserved those records. A full post-deployment host reboot was not performed. |
+| Receipt integrity | Eight concurrent attempts with one synthetic receipt produced one test deposit. A conflicting customer and duplicate checkout ID were rejected. The deployment database contains zero deposit records. |
+| Capacity | The four-worker local status/site run completed 40 requests. Production inference throughput and upstream limits remain unmeasured. |

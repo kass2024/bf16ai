@@ -4,7 +4,7 @@ The dedicated code checkout lives at /opt/flashapi. Run scripts/deploy.sh there 
 
 Use scripts/configure-nginx.sh to install the static site, ACME webroot and private application proxy. DNS for bf16.tech already resolves to the VPS. scripts/enable-preview-https.sh uses Certbot with HTTP-01 and installs the public setup page. The Nginx configuration in infrastructure/nginx/public-app.conf requires a reviewed commercial-launch change. Before enabling it, set secure session cookies, the exact HTTPS origin, verified proxy trust and registration requirements, and recheck the approval gates in PRODUCTION_AUDIT.md.
 
-Visit the private console through an SSH tunnel.
+Visit the private console through an SSH tunnel. If SSH prompts for the server identity, compare the ED25519 fingerprint with SHA256:oMQyweE/Lk/BPzV2usjyNtmI2XVO+YAe4xiAgGY9Lcs, which the operator confirmed.
 
 ```shell
 ssh -L 8008:127.0.0.1:8008 root@bf16.tech

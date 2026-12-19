@@ -23,9 +23,10 @@ if ! swapon --noheadings --show=NAME | grep -q .; then
     [[ "$(stat -c '%u:%a' /swapfile)" == 0:600 ]]
     [[ "$(blkid -p -o value -s TYPE /swapfile)" == swap ]]
     swapon /swapfile
-    if ! findmnt --fstab --types swap --source /swapfile >/dev/null; then
-        printf '/swapfile none swap defaults 0 0\n' >> /etc/fstab
-    fi
+fi
+if swapon --noheadings --show=NAME | grep -Fxq /swapfile &&
+   ! findmnt --fstab --types swap --source /swapfile >/dev/null; then
+    printf '/swapfile none swap defaults 0 0\n' >> /etc/fstab
 fi
 printf 'vm.swappiness = 10\n' > /etc/sysctl.d/90-flashapi-swappiness.conf
 sysctl -p /etc/sysctl.d/90-flashapi-swappiness.conf
