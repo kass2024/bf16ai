@@ -55,6 +55,11 @@ def set_option(root, key, value):
     okay("/api/option/", {"key": key, "value": value}, root, "PUT")
 
 
+def option_value(root, key):
+    options = okay("/api/option/", identity=root)
+    return next((item["value"] for item in options if item["key"] == key), "false")
+
+
 def current_quota(user):
     return okay("/api/user/self", identity=user)["quota"]
 
@@ -101,11 +106,12 @@ def main():
     time.sleep(4)  # New API refreshes its routing cache asynchronously.
 
     candidate = {"username": "pilot" + secrets.token_hex(3), "password": secrets.token_urlsafe(20)}
+    registration = option_value(root, "RegisterEnabled")
     set_option(root, "RegisterEnabled", "true")
     try:
         okay("/api/user/register", candidate)
     finally:
-        set_option(root, "RegisterEnabled", "false")
+        set_option(root, "RegisterEnabled", registration)
     user = login(candidate)
     assert current_quota(user) == 0
     request(OPS + "/providers", {}, user, expected=(403,))
