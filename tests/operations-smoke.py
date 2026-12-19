@@ -90,6 +90,7 @@ def main():
     user = login(candidate)
     assert current_quota(user) == 0
     request(OPS + "/providers", {}, user, expected=(403,))
+    request(OPS + "/finance", identity=user, expected=(403,))
     okay("/api/token/", {
         "name": "operations-smoke", "remain_quota": 10000, "unlimited_quota": False,
         "expired_time": -1, "model_limits_enabled": True, "model_limits": MODEL,
@@ -128,6 +129,13 @@ def main():
         assert quota == 499904, f"Unexpected balance change after two 48-quota calls: {quota}"
         status = request(OPS + "/status", identity=root)
         assert any(row["provider_slug"] == MODEL and row["requests"] >= 2 for row in status["analytics"])
+        report = request(OPS + "/finance?period=daily", identity=root)
+        assert report["mode"] == "testing" and float(report["earned_usd"]) == 0
+        charged = [item for item in report["requests"] if item["user_id"] == user[1]]
+        assert len(charged) == 2, charged
+        assert all(item["correlation"] and item["input_tokens"] == 32 and item["quota"] == 48 for item in charged), charged
+        assert all(item["cost_basis"] == "usage-rated" and float(item["rated_cost_usd"]) == 0 for item in charged)
+
     finally:
         okay(f"/api/token/{token_id}", identity=user, method="DELETE")
     request("/v1/chat/completions", chat, bearer=token, expected=(401, 403))

@@ -1,0 +1,9 @@
+[Unit]
+Description=Read FlashAPI upstream balance for threshold alerts
+After=docker.service
+ConditionPathExists=/opt/flashapi/.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/flashapi
+ExecStart=/usr/bin/docker compose exec -T operations python3 /app/finance_balance.py

@@ -42,6 +42,9 @@ def apply_price(identity, model, input_price, cache_price, output_price):
         "CacheRatio": cache_price / input_price,
         "CompletionRatio": output_price / input_price,
     }
+    groups = json.loads(options.get("GroupRatio") or "{}")
+    if groups.get("default", 1) != 1:
+        raise GatewayError("The default gateway pricing group must use a factor of 1.")
     fixed = json.loads(options.get("ModelPrice") or "{}")
     if model in fixed:
         raise GatewayError("Remove the model's fixed per-request price before applying token pricing.")

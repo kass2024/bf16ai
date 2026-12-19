@@ -6,6 +6,7 @@
   <title>{{ 'Operations' if admin else 'Wallet' }} · FlashAPI</title>
   <link rel="stylesheet" href="/flashapi/assets/console.css">
   <script src="/flashapi/assets/console.js" defer></script>
+  {% if admin %}<script src="/flashapi/assets/finance.js" defer></script>{% endif %}
 </head>
 <body data-admin="{{ 'true' if admin else 'false' }}" data-mode="{{ mode }}">
 <header><a href="/">FlashAPI</a><nav><a href="/dashboard">Dashboard</a><a href="/docs">API docs</a></nav></header>
@@ -31,6 +32,7 @@
     <button id="sign-out" type="button">Sign out</button>
 {% if admin %}
     <p><a href="/dashboard/users">Manage customers in the gateway</a></p>
+    {% include "finance.html" %}
     <section class="panel">
       <h2>AI providers and model pricing</h2>
       <p>Save the upstream connection and prices, then apply the model to the gateway. Enter prices in USD per million tokens.</p>

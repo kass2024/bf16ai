@@ -1,0 +1,84 @@
+<section class="panel" id="finance">
+  <h2>Financial management</h2>
+  <p>Reporting dates use Nairobi time. Provider-confirmed charges take precedence over usage-rated costs. Testing wallet credits are shown separately from cash deposits and earned revenue.</p>
+  <form id="finance-report" class="fields">
+    <label>Period<select name="period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+    <label>Report date<input name="date" type="date"></label>
+    <button type="submit">Run report</button>
+  </form>
+  <p id="finance-basis"></p>
+  <div id="finance-summary"></div>
+  <div id="finance-alerts" role="status"></div>
+
+  <details open>
+    <summary>Provider pricing and margin</summary>
+    <form id="finance-rates" class="fields">
+      <label>Provider route<select name="slug" id="finance-provider" required></select></label>
+      <label>Wholesale schedule<select name="schedule"><option value="flat">Flat</option><option value="deepseek">DeepSeek peak and off-peak</option></select></label>
+      <label>Retail policy<select name="policy"><option value="fixed">Fixed prices</option><option value="markup">Percentage above highest wholesale</option></select></label>
+      <label>Markup percentage<input name="markup" type="number" min="0" max="10000" step="any" value="100"></label>
+      <label>Peak uncached input<input name="peak_input" type="number" min="0" step="any" required></label>
+      <label>Peak cached input<input name="peak_cached" type="number" min="0" step="any" required></label>
+      <label>Peak output<input name="peak_output" type="number" min="0" step="any" required></label>
+      <label>Off-peak uncached input<input name="offpeak_input" type="number" min="0" step="any"></label>
+      <label>Off-peak cached input<input name="offpeak_cached" type="number" min="0" step="any"></label>
+      <label>Off-peak output<input name="offpeak_output" type="number" min="0" step="any"></label>
+      <label>Retail uncached input<input name="retail_input" type="number" min="0" step="any"></label>
+      <label>Retail cached input<input name="retail_cached" type="number" min="0" step="any"></label>
+      <label>Retail output<input name="retail_output" type="number" min="0" step="any"></label>
+      <label>Price source reference<input name="source" required maxlength="240"></label>
+      <button type="submit">Save rate revision</button>
+    </form>
+    <p>Prices use USD per million tokens. Apply the model in the provider section after saving a rate revision.</p>
+    <div id="finance-rates-table"></div>
+  </details>
+
+  <details>
+    <summary>Exchange rate, calendar and alerts</summary>
+    <form id="finance-fx" class="fields">
+      <label>KES per USD<input name="kes_per_usd" type="number" min="0.0001" max="10000" step="0.0001" required></label>
+      <label>Approved exchange-rate source<input name="source" required maxlength="160"></label>
+      <label>Effective Nairobi date (optional)<input name="date" type="date"></label>
+      <button type="submit">Record current rate</button>
+    </form>
+    <form id="finance-thresholds" class="fields">
+      <label>Minimum gross margin percent<input name="min_margin" type="number" min="0" max="100" step="0.0001" required></label>
+      <label>Low upstream balance threshold in USD<input name="low_balance_usd" type="number" min="0" step="any" required></label>
+      <button type="submit">Save alert thresholds</button>
+    </form>
+    <form id="finance-calendar" class="fields">
+      <label>Calendar date<input name="date" type="date" required></label>
+      <label>Action<select name="action"><option value="holiday">Mark Chinese public holiday</option><option value="ordinary">Mark ordinary day</option><option value="year">Confirm calendar year reviewed</option></select></label>
+      <label>Calendar source<input name="source" required maxlength="240"></label>
+      <button type="submit">Update calendar</button>
+    </form>
+  </details>
+
+  <details>
+    <summary>Record a verified expense or provider charge</summary>
+    <form id="finance-entry" class="fields">
+      <label>Entry type<select name="kind"><option value="statement">Provider daily statement total</option><option value="request_cost">Confirmed cost for one request</option><option value="payment_fee">Payment processing fee</option><option value="hosting">Hosting expense</option><option value="operating">Other operating expense</option></select></label>
+      <label>Service or expense date<input name="date" type="date" required></label>
+      <label>Amount<input name="amount" type="number" min="0" step="any" required></label>
+      <label>Currency<select name="currency"><option value="USD">USD</option><option value="KES">KES</option></select></label>
+      <label>Provider route for a statement<input name="slug"></label>
+      <label>Correlation for a request charge<input name="correlation"></label>
+      <label>Order ID for a processing fee<input name="order_id"></label>
+      <label>Unique provider or invoice reference<input name="reference" required maxlength="160"></label>
+      <button type="submit">Record verified amount</button>
+    </form>
+  </details>
+
+  <details>
+    <summary>Profit by customer, key and model</summary>
+    <h3>Customers</h3><div id="finance-customers"></div>
+    <h3>API keys</h3><div id="finance-keys"></div>
+    <h3>Models</h3><div id="finance-models"></div>
+  </details>
+  <details>
+    <summary>Recent billed requests and reconciliation</summary>
+    <div id="finance-requests"></div>
+    <h3>Upstream attempts without a matching customer charge</h3>
+    <div id="finance-unmatched"></div>
+  </details>
+</section>

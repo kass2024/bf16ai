@@ -143,12 +143,14 @@ onForm("sign-in", async ({ username, password }, form) => {
   }
   session = { token: data.access_token, user: data.user.id };
   await refresh();
+  if (get("finance")) await refreshFinance(true);
 });
 get("use-token").addEventListener("click", () => run(async () => {
   const form = get("sign-in");
   session = { token: form.elements.access_token.value.trim(), user: Number(form.elements.user_id.value) };
   form.elements.access_token.value = "";
   await refresh();
+  if (get("finance")) await refreshFinance(true);
 }, get("use-token")));
 get("refresh").addEventListener("click", () => run(refresh, get("refresh")));
 get("sign-out").addEventListener("click", () => run(async () => {

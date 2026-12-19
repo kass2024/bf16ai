@@ -12,6 +12,8 @@ from flask import Flask, abort, jsonify, request, render_template
 from psycopg.errors import UniqueViolation
 from werkzeug.exceptions import HTTPException
 
+import finance
+import finance_reports
 import gateway
 import payments
 import providers
@@ -161,6 +163,33 @@ def portal_status(identity, user):
                    providers=routes, commercial=settings, analytics=metrics, packages=payments.PACKAGES)
 
 
+
+@app.get("/flashapi/api/finance")
+@authenticated(root=True)
+def financial_report(_identity, _user):
+    return jsonify(finance_reports.report(MODE, request.args.get("period", "daily"), request.args.get("date")))
+
+
+@app.post("/flashapi/api/finance/<action>")
+@authenticated(root=True)
+def finance_action(identity, _user, action):
+    data = json_body()
+    actor = identity[1]
+    if action == "rates":
+        return jsonify(finance.save_rate(actor, data)), 201
+    if action == "fx":
+        return jsonify(finance.fx_update(actor, data)), 201
+    if action == "entry":
+        return jsonify(finance.add_entry(actor, MODE, data)), 201
+    if action == "thresholds":
+        finance.configure(actor, data)
+    elif action == "calendar":
+        finance.calendar_update(actor, data)
+    else:
+        abort(404)
+    return jsonify(updated=True)
+
+
 @app.post("/flashapi/api/providers")
 @authenticated(root=True)
 def save_provider(identity, _user):
@@ -191,6 +220,14 @@ def save_provider(identity, _user):
     requires_new_key = False
     with transaction() as db:
         previous = db.execute("SELECT * FROM flashops.provider WHERE slug=%s FOR UPDATE", (slug,)).fetchone()
+        revision = finance.current_revision(db, slug) if previous else None
+        if revision:
+            peak = tuple(Decimal(revision["peak"][field]) for field in finance.TOKEN_FIELDS)
+            retail = tuple(Decimal(revision["retail"][field]) for field in finance.TOKEN_FIELDS)
+            if prices != peak + retail:
+                abort(409, "Use Financial management to change this model's versioned rates.")
+        elif kind == "openai" and any(sell < cost for sell,cost in zip(prices[3:],prices[:3])):
+            abort(409, "Retail prices must cover wholesale token costs.")
         if previous and (previous["kind"] != kind or previous["model"] != model):
             abort(409, "Use a new slug to change the provider type or public model ID.")
         requires_new_key = previous and previous["base_url"] != base

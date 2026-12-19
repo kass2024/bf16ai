@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 from flask import abort
 from psycopg.types.json import Jsonb
 
+import finance
 import gateway
 from providers import MODE
 from store import audit, transaction
@@ -84,13 +85,15 @@ def require_payment_mode(db, method):
 def create_order(customer, units, method):
     if type(units) is not int or units not in PACKAGES or method not in {"simulated", "daraja", "manual"}:
         abort(400, "Choose an available payment package and method.")
-    rate = Decimal(os.environ.get("OPS_WALLET_KES_RATE") or ("150" if MODE == "testing" else "0"))
-    minor = int(rate * 100 * units)
-    if not 0 < rate <= 10000 or minor < 100 or (method == "daraja" and minor % 100):
-        abort(409, "The configured package does not match the payment currency rules.")
     order_id = uuid4()
     with transaction() as db:
         require_payment_mode(db, method)
+        configured = finance.wallet_rate(db)
+        rate = configured["kes_per_usd"] if configured else Decimal(os.environ.get("OPS_WALLET_KES_RATE") or ("150" if MODE == "testing" else "0"))
+        quote = rate * 100 * units
+        if not 0 < rate <= 10000 or quote < 100 or quote != quote.to_integral_value() or (method == "daraja" and quote % 100):
+            abort(409, "The configured rate cannot quote this package exactly in the payment currency.")
+        minor = int(quote)
         db.execute(
             """INSERT INTO flashops.payment_order (order_id,user_id,mode,method,kes_minor,wallet_units,rate_kes_per_usd)
                VALUES (%s,%s,%s,%s,%s,%s,%s)""",
@@ -243,7 +246,7 @@ def record_refund(order_id, actor, reference):
         abort(400, "Enter the reconciled refund and wallet adjustment reference.")
     with transaction() as db:
         row = db.execute(
-            """UPDATE flashops.payment_order SET state='refunded',refund_reference=%s
+            """UPDATE flashops.payment_order SET state='refunded',refund_reference=%s,refunded_at=now()
                WHERE order_id=%s AND mode=%s AND state='credited' RETURNING order_id""",
             (reference.strip(), order_id, MODE),
         ).fetchone()
