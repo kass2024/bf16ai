@@ -71,3 +71,10 @@ The app uses `build/icon.ico` (yellow rounded square with the black Bf16Tech mar
 ## Agent workspace
 
 Drag the divider to resize the pane, or choose **Expand** for a full-height chat beside the explorer. **New agent** opens a separate conversation with its own draft and activity. Steps show command output and code previews with copy buttons. Studio bundles the editor and its workers for offline file editing.
+
+
+### Images and attachments
+
+Paste a screenshot into the message box, drop files on the agent pane, or select **Attach files**. A message can include up to five files, up to 20 MB each. Studio shows the file type and whether it prepared the text, an excerpt, a visual preview, or file details only. Attachment contents are kept in memory for follow-up questions in the same open chat. Saved history keeps filenames and attachment labels.
+
+Studio reads text and source files, PDF, DOCX, XLSX, PPTX, and OpenDocument files. For a scanned PDF with no extracted text, it prepares a visual preview of the first page. A vision-capable route in the selected access mode receives image data. For a text-only route, Studio tries Windows OCR using installed recognition languages. Unsupported binaries and media are identified where possible and supplied as metadata. Studio never runs an attached program.

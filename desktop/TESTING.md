@@ -12,6 +12,10 @@ npm.cmd run dist
 
 `npm.cmd run build` runs TypeScript compilation for main/preload and the Vite renderer build.
 
+## Studio 0.1.2 verification
+
+An isolated Windows Electron test pasted a screenshot, attached PDF, DOCX, XLSX and executable fixtures, and verified file-type detection. The test checked image routing, local Windows OCR, attachment follow-up context, progress scrolling, and read-result reuse. The API responses were mocked. No billable calls were used.
+
 ## Studio 0.1.1 verification
 
 An isolated Windows Electron run used fixture API responses and a temporary workspace. It rendered a PHP file in the bundled editor, resized and expanded the chat pane, routed two independent conversations, displayed generated code and tool results, hid private model metadata, stopped a stalled stream, and recovered from a timed-out PowerShell command. No provider or payment requests were needed for these checks.

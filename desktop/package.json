@@ -1,6 +1,6 @@
 {
   "name": "bf16tech-desktop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Bf16Tech desktop AI workspace with editor, file explorer, embedded PowerShell and AI chat.",
   "main": "dist-electron/main.js",
@@ -14,26 +14,26 @@
     "pack": "npm run build && electron-builder --win --dir",
     "dist": "npm run build && electron-builder --win nsis portable"
   },
-  "dependencies": {
-    "@monaco-editor/react": "^4.7.0",
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0",
-    "monaco-editor": "^0.58.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
   "optionalDependencies": {
     "node-pty": "^1.1.0"
   },
   "devDependencies": {
+    "@monaco-editor/react": "^4.7.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "concurrently": "^10.1.0",
     "cross-env": "^10.1.0",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "fflate": "0.8.4",
+    "monaco-editor": "^0.58.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "wait-on": "^9.5.1"

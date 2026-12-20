@@ -339,7 +339,19 @@ textarea { resize: vertical; }
 .agent-stage-bar > [role=status] { flex: 1; min-width: 100px; }
 .agent-stage-bar button { padding-block: .22rem; }
 .chat-messages { overscroll-behavior: contain; overflow-wrap: anywhere; padding: clamp(.75rem, 1.3vw, 1.35rem); align-content: start; gap: .7rem; }
-.chat-messages > * { min-width: 0; width: min(100%, 1000px); justify-self: center; }
+.chat-thread { min-width: 0; width: min(100%, 1000px); justify-self: center; display: grid; align-content: start; gap: .7rem; }
+.chat-thread > * { min-width: 0; }
+.attachment-drafts, .sent-attachments { margin: 0; padding: 0; list-style: none; }
+.attachment-drafts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: .4rem; max-height: 125px; overflow: auto; }
+.attachment-drafts li { min-width: 0; display: flex; align-items: center; gap: .4rem; background: var(--panel-2); border: 1px solid var(--line); padding: .32rem; border-radius: .4rem; }
+.attachment-drafts img { width: 34px; height: 34px; object-fit: cover; flex: 0 0 34px; border-radius: .25rem; }
+.attachment-drafts li > span { flex: 1; min-width: 0; }
+.attachment-drafts strong, .attachment-drafts small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-drafts strong { font-size: .72rem; }
+.attachment-drafts small, .attachment-status { font-size: .66rem; color: var(--muted); }
+.attachment-status.form-error { white-space: pre-wrap; color: var(--danger); }
+.sent-attachments { display: flex; flex-wrap: wrap; gap: .35rem; }
+.sent-attachments li { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: .35rem; padding: .18rem .44rem; font-size: .7rem; color: var(--ink); }
 .chat-message { padding: .75rem .9rem; gap: .52rem; }
 .chat-message-content { font-family: var(--font-brand); font-size: .86rem; }
 .chat-message.progress { background: transparent; border-color: transparent; padding: .3rem .6rem; }

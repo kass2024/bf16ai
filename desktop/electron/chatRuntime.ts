@@ -50,3 +50,13 @@ export function gatewayError(status: number) {
   if (status === 429) return "The service is busy or the API key has reached its rate limit. Try again shortly.";
   return "The chat service did not complete the request (HTTP " + status + "). Try again.";
 }
+
+export function compactAgentContext(messages: Array<{ role?: string; tool_calls?: unknown }>, baseLength: number) {
+  // Remove complete old rounds, including their tool replies.
+  // The original conversation and attachments remain available in each round.
+  while (messages.length > 180 || Buffer.byteLength(JSON.stringify(messages)) > 1_620_000) {
+    const nextRound = messages.findIndex((message, index) => index > baseLength && message.role === "assistant");
+    if (nextRound < 0) break;
+    messages.splice(baseLength, nextRound - baseLength);
+  }
+}

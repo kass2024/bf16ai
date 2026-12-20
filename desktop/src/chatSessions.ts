@@ -1,10 +1,14 @@
-import type { ChatMessage } from "./types";
+import type { ChatAttachment, ChatMessage } from "./types";
 
 export type ChatSession = {
   id: string;
   title: string;
   messages: ChatMessage[];
   draft: string;
+  attachments: ChatAttachment[];
+  recentAttachments: ChatAttachment[];
+  pendingAttachments: number;
+  attachmentError: string;
   requestId: string;
   startedAt: number;
   stage: string;
@@ -14,7 +18,7 @@ export type ChatSession = {
 export function newSession(messages: ChatMessage[] = [], id: string = crypto.randomUUID()): ChatSession {
   const first = messages.find((message) => message.role === "user");
   return {
-    id, title: first ? chatTitle(first.content) : "New agent", messages, draft: "",
+    id, title: first ? chatTitle(first.content) : "New agent", messages, draft: "", attachments: [], recentAttachments: [], pendingAttachments: 0, attachmentError: "",
     requestId: "", startedAt: 0, stage: "Ready", error: "",
   };
 }
@@ -100,7 +104,7 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
       return { ...chat, messages: messages.map((message) => {
         if (message.role !== "tool" || !message.streaming || message.toolCallId !== event.tool_call_id) return message;
         return done ? { ...message, streaming: false, toolStatus: event.ok ? "ok" : "error",
-          toolOutput: event.output || "", toolDurationMs: event.durationMs } :
+          toolOutput: event.output || "", toolDurationMs: event.durationMs, toolReused: event.reused === true } :
           { ...message, toolOutput: event.output };
       }) };
     }

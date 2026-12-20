@@ -59,10 +59,21 @@ export type OpenFile = {
   language: string;
 };
 
+export type AttachmentLabel = {
+  id: string;
+  name: string;
+  kind: string;
+  detail: string;
+  size: number;
+};
+
+export type ChatAttachment = AttachmentLabel & { text?: string; image?: string };
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant" | "tool" | "approval" | "progress";
   requestId?: string;
+  attachments?: AttachmentLabel[];
   final?: boolean;
   approvalId?: string;
   approvalTitle?: string;
@@ -80,6 +91,7 @@ export type ChatMessage = {
   toolStatus?: "running" | "ok" | "error" | "stopped";
   toolStep?: number;
   toolDurationMs?: number;
+  toolReused?: boolean;
 };
 
 export type SearchMatch = {

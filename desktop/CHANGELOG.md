@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Chat follows the latest step, command output, and response as the timeline changes.
+- Paste an image, drop files into the agent pane, or choose **Attach files**. Studio extracts local document text, routes images to a compatible model when the key allows it, and uses Windows OCR for text-only modes.
+- Long runs retain new results within the request limits, reuse repeated read-only actions, and pause when the agent keeps repeating the same reads.
+- Windows release includes the Setup installer, Portable executable, and unpacked application.
+
 ## 0.1.1
 
 - Resizable Agent workspace with separate conversations, chronological steps, expandable code and command output, and live progress.

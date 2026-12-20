@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 function inline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -58,7 +58,11 @@ function highlightCodeLine(line: string, language: string): ReactNode[] {
   return nodes;
 }
 
-export function CodeBlock({ language, code }: { language: string; code: string }) {
+export function CodeBlock({ language, code, follow = false }: { language: string; code: string; follow?: boolean }) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (follow && body.current) body.current.scrollTop = body.current.scrollHeight;
+  }, [code, follow]);
   const [copied, setCopied] = useState(false);
   const codeLines = code.split("\n");
   return (
@@ -67,7 +71,7 @@ export function CodeBlock({ language, code }: { language: string; code: string }
         <span>{language || "text"}</span>
         <button type="button" onClick={() => { void window.bf16.shell.copyText(code); setCopied(true); window.setTimeout(() => setCopied(false), 1400); }}>{copied ? "Copied" : "Copy"}</button>
       </div>
-      <div className="md-code-body">
+      <div className="md-code-body" ref={body}>
         {codeLines.map((line, lineIndex) => (
           <div className="code-line" key={lineIndex}>
             <span className="code-ln">{lineIndex + 1}</span>

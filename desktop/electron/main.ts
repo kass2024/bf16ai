@@ -4,8 +4,10 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { availableTiers, createModelRedactor, gatewayError, tierModels, type ModelTier } from "./chatRuntime";
+import { availableTiers, compactAgentContext, createModelRedactor, gatewayError, tierModels, type ModelTier } from "./chatRuntime";
 import { runProcess } from "./processRunner";
+import { attachmentMessage, validateAttachments, visionCapable } from "./attachmentContext";
+import { windowsOcr } from "./windowsOcr";
 
 const API_BASE = "https://bf16.tech";
 
@@ -874,11 +876,12 @@ function registerIpc() {
     return availableTiers(tierModels(allowed, catalog));
   });
 
-  ipcMain.handle("chat:start", async (event, payload: { requestId: string; model: ModelTier; messages: any[]; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
+  ipcMain.handle("chat:start", async (event, payload: { requestId: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
     if (!session.apiKey) throw new Error("Add an API key before starting chat.");
     if (payload.model !== "standard" && payload.model !== "uncensored") throw new Error("Choose an available access mode.");
     if (payload.agent && !workspaceRoot) throw new Error("Open a workspace folder first before running plan or agent mode.");
     if (chats.has(payload.requestId)) throw new Error("This request is already active.");
+    const attachments = validateAttachments(payload.attachments);
     const writes = payload.agent && payload.mode !== "plan";
     if (writes && writingChat) throw new Error("Another agent is editing the workspace. Use Ask or Plan, or finish that run first.");
     if (writes) writingChat = payload.requestId;
@@ -908,6 +911,8 @@ function registerIpc() {
         ? AGENT_TOOLS.filter((tool) => READ_ONLY_AGENT_TOOLS.has(tool.function.name))
         : AGENT_TOOLS;
       const failedSignatures = new Map<string, number>();
+      const readCache = new Map<string, string>();
+      let repeatedRounds = 0;
       const maxRounds = 60;
       const maxAutoContinues = 3;
       let autoContinues = 0;
@@ -916,20 +921,32 @@ function registerIpc() {
       try {
         const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
         const [allowed, catalog] = await Promise.all([linkedModelIds(key, probeSignal), publicCatalog(probeSignal).catch(() => [])]);
-        const model = tierModels(allowed, catalog)[payload.model][0];
+        const choices = tierModels(allowed, catalog)[payload.model];
+        const hasImages = attachments.some((item) => Boolean(item.image));
+        const visualModel = hasImages ? choices.find((id) => visionCapable(catalog.find((entry: any) => entry.model === id))) : undefined;
+        const model = visualModel || choices[0];
         if (!model) throw new Error("This access mode is unavailable for the active API key.");
+        if (attachments.length) {
+          const message = conversation.filter((item) => item.role === "user").at(-1);
+          if (!message) throw new Error("Add a message for the attachments.");
+          send({ type: "stage", message: hasImages && !visualModel ? "Reading text from images locally…" : "Preparing attachments…" });
+          message.content = await attachmentMessage(message.content, attachments, Boolean(visualModel), (image) => windowsOcr(image, signal));
+          signal.throwIfAborted();
+        }
+        const baseMessages = conversation.length;
         const privateNames = [...allowed, ...catalog.flatMap((item: any) => [item.model, item.display_name].filter((name) => typeof name === "string"))];
         const redact = createModelRedactor(privateNames);
         for (let step = 0; step < maxRounds; step++) {
           signal.throwIfAborted();
-          send({ type: "stage", message: step ? "Reviewing results and preparing the next step…" : "Waiting for the service…" });
+          compactAgentContext(conversation, baseMessages);
+          send({ type: "stage", message: step ? "Reviewing results · round " + (step + 1) : "Waiting for the service…" });
           const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
           const body: Record<string, any> = {
             model,
             messages: conversation,
             stream: true,
             stream_options: { include_usage: true },
-            max_tokens: payload.maxTokens || 4096,
+            max_tokens: Math.min(4096, payload.maxTokens || 4096),
           };
           if (typeof payload.temperature === "number") body.temperature = payload.temperature;
           if (payload.agent) {
@@ -988,6 +1005,7 @@ function registerIpc() {
                 if (choice.finish_reason) finishReason = choice.finish_reason;
                 const delta = choice.delta || {};
                 if (typeof delta.content === "string" && delta.content) {
+                  if (!content) send({ type: "stage", message: "Receiving a response…" });
                   content += delta.content;
                   if (Date.now() - lastTextAt >= 80) {
                     lastTextAt = Date.now();
@@ -1039,6 +1057,7 @@ function registerIpc() {
               ...(reasoning ? { reasoning_content: reasoning } : {}),
               tool_calls: toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })),
             });
+            let reused = 0;
             for (const call of toolCalls) {
               signal.throwIfAborted();
               const signature = call.name + "|" + call.arguments;
@@ -1047,6 +1066,15 @@ function registerIpc() {
               send({ type: "tool_start", name: call.name, arguments: redact(call.arguments), step: toolStep, tool_call_id: call.id });
               let output = "";
               let ok = false;
+              const cached = readCache.get(signature);
+              if (cached !== undefined) {
+                reused++;
+                conversation.push({ role: "tool", tool_call_id: call.id, content: cached.length > 18_000 ? JSON.stringify({ truncated: true, preview: cached.slice(0, 17_000) }) : cached });
+                send({ type: "tool_result", name: call.name, ok: true, output: redact(cached).slice(0, 48_000),
+                  durationMs: 0, reused: true, tool_call_id: call.id });
+                continue;
+              }
+              if (!READ_ONLY_AGENT_TOOLS.has(call.name)) readCache.clear();
               try {
                 if (mode === "plan" && !READ_ONLY_AGENT_TOOLS.has(call.name)) {
                   throw new Error("Plan mode is read-only. Use read-only tools and present a plan for approval.");
@@ -1079,6 +1107,7 @@ function registerIpc() {
                 output = JSON.stringify(result);
                 ok = !(result && typeof result === "object" && (("ok" in result && result.ok === false) || "error" in result));
                 if (!ok) failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
+                else if (READ_ONLY_AGENT_TOOLS.has(call.name) && readCache.size < 48) readCache.set(signature, output);
                 send({ type: "tool_result", name: call.name, ok, output: redact(output).slice(0, 48_000), durationMs: Date.now() - startedAt, tool_call_id: call.id });
               } catch (error: any) {
                 if (signal.aborted) throw error;
@@ -1086,7 +1115,16 @@ function registerIpc() {
                 output = JSON.stringify({ error: error?.message || "Tool failed." });
                 send({ type: "tool_result", name: call.name, ok: false, output: redact(output), durationMs: Date.now() - startedAt, tool_call_id: call.id });
               }
-              conversation.push({ role: "tool", tool_call_id: call.id, content: output.slice(0, 60000) });
+              // Keep tool results valid JSON when bounding the context.
+              const excerpt = output.length > 18_000
+                ? JSON.stringify({ truncated: true, preview: output.slice(0, 17_000) }) : output;
+              conversation.push({ role: "tool", tool_call_id: call.id, content: excerpt });
+            }
+            repeatedRounds = reused === toolCalls.length ? repeatedRounds + 1 : 0;
+            if (repeatedRounds >= 3) {
+              send({ type: "note", content: "Paused after repeated reads returned the same results. Review the timeline or give the agent a more specific next step.", step: step + 1 });
+              send({ type: "done", finishReason: "incomplete", steps: step + 1 });
+              return;
             }
             continue;
           }
