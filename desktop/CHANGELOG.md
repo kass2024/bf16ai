@@ -1,0 +1,69 @@
+# Changelog
+
+## 0.1.1
+
+- Resizable Agent workspace with separate conversations, chronological steps, expandable code and command output, and live progress.
+- Standard and Uncensored access modes based on the active API key. Raw route identifiers stay in the Electron main process.
+- Local Monaco assets and explicit editor layout fix files that stalled or displayed a blank viewport.
+- Shell and stream timeouts, reliable cancellation, and bounded continuation release the composer after a failed or interrupted run.
+
+
+## Unreleased — Professional IDE rebuild foundation
+
+### Fixed — Approval buttons + auto-approve routine workspace changes
+- Fixed hidden approval buttons: pending approval cards are now rendered at top level, never inside a collapsed Agent activity panel, so Allow/Deny are always visible while waiting.
+- Routine workspace file writes, edits, directory creation and moves are auto-approved by default (settings toggle: “Auto-approve workspace file writes/edits/moves”); PowerShell remains auto-allowed; file/folder deletion still requires explicit approval. Turning auto-approve off shows working inline Allow/Deny cards.
+
+### Added — Power Chat auto-continue
+- Agent mode now runs up to 60 tool rounds and auto-continues when the model stops before marking the task complete (`[[TASK_COMPLETE]]`), with a safety cap of 20 auto-continuations.
+- System prompt requires continuing through implementation, migrations, builds, tests and verification; only a truly completed product ends with the hidden completion marker.
+- Chat header has a **Continue** button (resume after Stop/safety limit), a live elapsed timer in the stage bar, an **Auto-continue** toggle in the composer and Studio Settings, and 8192 max output tokens.
+
+### Added — Auto-allow PowerShell, unified agent activity, colored code blocks
+- PowerShell agent commands are auto-allowed by default (configurable in Studio Settings → Auto-allow PowerShell commands); file writes/edits/moves/deletes still use inline Allow/Deny cards.
+- Tool steps and approvals for a turn are grouped into one collapsible **Agent activity** panel; the final answer renders below it in a single clean chat flow.
+- Markdown fenced code blocks now have Cursor-style syntax colors (keywords, strings, numbers, comments, functions, types, properties) plus line numbers and Copy.
+
+### Added — Crash hardening, logging, smart workspace UI
+- Main-process crash hardening: `uncaughtException`/`unhandledRejection` are logged instead of terminating; renderer crashes are logged, pending approvals denied, and the renderer is auto-reloaded up to twice per minute; child-process crashes are logged; terminal PTY spawn failures fall back to the pipe shell and shell spawn errors are reported in-terminal instead of crashing.
+- Structured logs at `<userData>/logs/studio.log` with 2 MB rotation; renderer error/unhandled-rejection events are forwarded to the main log.
+- Smart workspace UI: chat quick-action suggestion chips (Analyze workspace, Explain current file, Find & fix bugs, Generate tests, Review project) that launch the right Ask/Plan/Agent mode immediately; active-file breadcrumbs; live cursor line/column and agent mode in the status bar.
+
+### Added — Inline approvals, markdown responses, stage display, explorer context menu
+- Agent write/edit/create/move/delete/PowerShell approvals now appear as inline cards in the AI chat with **Allow** / **Deny** buttons instead of native OS dialogs. Pending approvals are denied automatically on Abort/Stop.
+- Chat shows a persistent current-stage bar (Thinking, Running step, Waiting for approval, Writing response, Completed/Stopped).
+- Assistant responses render real Markdown (headings, paragraphs, lists, tables, blockquotes, fenced code blocks with copy button, inline code/bold/links), and the final answer is moved below the agent steps/approval cards for its turn.
+- Explorer/workspace-root right-click context menu: Open, Copy Path, Copy Relative Path, Reveal in File Explorer, Open in Terminal (real cwd), New File/Folder Here, Rename, Delete, Refresh, AI Explain File.
+
+### Added (Phase 2 increment)
+- Native Electron application menu with File, Edit, Selection, View, Go, Run, Terminal, AI, Git, Window and Help menus/submenus. Implemented commands execute real actions; unavailable advanced features are explicitly marked pending/disabled rather than faked.
+- Command palette (`Ctrl+Shift+P`) built on the same command dispatcher, plus View/Preferences/Zen/chat-hidden/fullscreen/zoom wiring.
+- Multi-root workspace support: Add Folder, Remove Folder, Rename root, restore roots, `.bf16-workspace` / `.code-workspace` open/save, repeated `--workspace` CLI arguments, multi-root explorer trees and search across roots.
+- Run Current File (.ps1/.js/.mjs/.cjs/.py/.sh/.cmd/.bat) and Run Tests (npm test or pytest fallback) execute real processes and show output in a run-output panel.
+- Git menu actions (init, stage all, unstage all, commit, amend, push, pull, fetch, branch create/switch, merge, rebase, stash/apply, history, remotes) through real Git processes.
+- Preferences modal (theme, editor font size, word wrap, auto-save), keyboard shortcuts dialog, simple Emmet expansion, Replace in Files, and light theme variable override.
+
+### Fixed
+- **Multi-turn `Each tool message needs a tool_call_id` error:** prior tool-step cards were being re-sent as chat history without their `tool_call_id` (and without the paired assistant `tool_calls`), causing the gateway to reject the next prompt. Renderer history now includes only completed user/assistant text turns; main-process conversation filtering also drops malformed/orphan tool messages, and `tool_call_id` is propagated in tool events. Packaged two-turn Agent E2E passed with unchanged files and zero tool errors.
+- **Agent tool calls losing arguments:** Compatible streams can omit `index` on tool-call argument fragments. The accumulator previously created a new unnamed tool call per fragment, dropping `command`/`path`/other arguments and causing `run_powershell → {"error":"command is required."}`. Fragments now attach to the active or matching tool call by id/index; verified with a real packaged-agent run reading files with correct arguments.
+- Empty workspace confusion: app now warns when the open folder is empty, offers Open Folder/Choose Folder, and tells the model explicitly that the workspace is empty instead of letting it loop on shell calls.
+- Workspace restore only sets the workspace after directory listing succeeds; errors are surfaced.
+- Agent loops no longer report a failed save/refresh as success and duplicate failing tool calls are blocked after two attempts.
+
+### Added
+- Ask / Plan / Agent mode selector. Plan uses only read-only tools and returns a plan; Agent requires an open workspace.
+- Agent step cards showing step number, tool name, arguments, actual result, duration and pass/fail state.
+- New real agent tools: `create_directory`, `move_file`, `delete_file`, `git_status`, `git_diff`.
+- 12-round agent loop, real tool result confirmation, abort support, system prompt with workspace root and top-level entries.
+- CLI `--workspace=<path>` and `workspace:set` IPC.
+- Documentation: `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `FEATURE_MATRIX.md`, `SECURITY.md`, `TESTING.md`, `CHANGELOG.md`.
+
+### Changed
+- Chat payload now sends `mode` and `maxTokens: 4096`.
+- Workspace warnings in chat panel for no workspace/empty workspace.
+
+## 0.1.0 — Prior desktop milestones
+- Bf16Tech account + API-key login, persistent encrypted session, refresh-token rotation.
+- API-key-linked model filtering, key creation/reveal.
+- Streaming chat with reasoning/usage, Monaco editor, workspace explorer/search, Git panel, real node-pty PowerShell terminal.
+- Windows NSIS installer, portable executable and unpacked build.
