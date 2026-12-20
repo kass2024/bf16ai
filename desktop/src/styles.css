@@ -373,3 +373,9 @@ textarea { resize: vertical; }
 .file-opening { position: absolute; inset: 0 0 auto; z-index: 2; min-height: 1.75rem; background: var(--panel); border-bottom: 1px solid var(--line); }
 .editor-fallback { display: flex; flex-direction: column; width: 100%; height: 100%; padding: .6rem; gap: .45rem; color: var(--muted); }
 .editor-fallback textarea { flex: 1; min-height: 0; font-family: var(--font-mono); resize: none; }
+
+
+.project-status { display: flex; justify-content: space-between; align-items: center; gap: .7rem; padding: .55rem .7rem; background: var(--panel-2); border-block: 1px solid var(--line); font-size: .78rem; }
+.project-status > span { min-width: 0; overflow-wrap: anywhere; }
+.project-status.ready > span { color: var(--mint); }
+.project-status.error > span { color: var(--danger); }

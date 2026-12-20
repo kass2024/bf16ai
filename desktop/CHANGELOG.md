@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- Run Project starts or verifies Laravel and Vite locally, including development servers bound to IPv6 loopback.
+- Resume retains completed tool results after a gateway interruption. Studio reports the HTTP failure separately from a command failure.
+- PHP and Node can receive literal arguments without going through PowerShell quoting.
+- Long agent runs normalize provider tool IDs and keep complete tool exchanges within the chat context budget.
+
 ## 0.1.2
 
 - Chat follows the latest step, command output, and response as the timeline changes.

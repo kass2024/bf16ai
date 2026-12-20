@@ -4,10 +4,14 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { availableTiers, compactAgentContext, createModelRedactor, gatewayError, tierModels, type ModelTier } from "./chatRuntime";
+import {
+  availableTiers, ChatFailure, checkpointContext, classifyChatFailure, compactAgentContext,
+  createModelRedactor, gatewayFailure, tierModels, toolCallId, type ModelTier,
+} from "./chatRuntime";
 import { runProcess } from "./processRunner";
 import { attachmentMessage, validateAttachments, visionCapable } from "./attachmentContext";
 import { windowsOcr } from "./windowsOcr";
+import { phpProgram, ProjectRunner, type ProjectRun } from "./projectRunner";
 
 const API_BASE = "https://bf16.tech";
 
@@ -60,6 +64,16 @@ let workspaceRoots: WorkspaceRoot[] = [];
 let mainWindow: BrowserWindow | null = null;
 const terminals = new Map<string, TerminalRecord>();
 const chats = new Map<string, AbortController>();
+const projects = new ProjectRunner();
+const resumePoints = new Map<string, {
+  senderId: number; root: string | null; mode: string; tier: ModelTier; model: string;
+  messages: any[]; baseLength: number; steps: number;
+}>();
+app.on("before-quit", () => projects.stopAll());
+
+function sendProject(sender: Electron.WebContents, root: string, status: ProjectRun, output?: string) {
+  if (!sender.isDestroyed()) sender.send("project:event", { root, status, output });
+}
 const workspaceChats = new Set<string>();
 let writingChat = "";
 const pendingApprovals = new Map<string, { resolve: (allow: boolean) => void; requestId: string }>();
@@ -180,7 +194,11 @@ async function linkedModelIds(apiKey: string, signal: AbortSignal = AbortSignal.
     signal,
     headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
   });
-  const payload = await readJson(response, "The API key was rejected.");
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    throw gatewayFailure(response.status, "", true);
+  }
+  const payload = await readJson(response, "The API key response was invalid.");
   const items = Array.isArray(payload?.data) ? payload.data : [];
   return [...new Set<string>(items.map((item: any) => String(item?.id || "").trim()).filter(Boolean))];
 }
@@ -543,7 +561,7 @@ function promptApproval(title: string, detail: string, context?: ApprovalContext
   }).then((result) => result.response === 0);
 }
 
-const AGENT_TOOLS = [
+const AGENT_TOOLS: Array<{ type: "function"; function: { name: string; description: string; parameters: object } }> = [
   {
     type: "function",
     function: {
@@ -637,6 +655,24 @@ const AGENT_TOOLS = [
   },
 ];
 
+AGENT_TOOLS.push(
+  { type: "function", function: {
+    name: "run_project",
+    description: "Start and verify Laravel or Vite in the current workspace. Keeps healthy dev services running after chat. Use this when asked to run, launch or preview the project.",
+    parameters: { type: "object", properties: { path: { type: "string", description: "Project directory, relative to the workspace" } } },
+  } },
+  { type: "function", function: {
+    name: "run_program",
+    description: "Run a finite PHP or Node command with literal arguments and an explicit working directory. Prefer this over PowerShell for PHP inline code, namespace separators and Artisan arguments.",
+    parameters: { type: "object", properties: {
+      program: { type: "string", enum: ["php", "node"] },
+      args: { type: "array", items: { type: "string" } },
+      cwd: { type: "string", description: "Working directory relative to the workspace" },
+      timeout_seconds: { type: "integer" },
+    }, required: ["program", "args"] },
+  } },
+);
+
 const READ_ONLY_AGENT_TOOLS = new Set(["list_directory", "read_file", "search_workspace", "git_status", "git_diff"]);
 
 async function executeAgentTool(name: string, args: any, approval?: ApprovalContext) {
@@ -719,20 +755,44 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
   if (name === "git_diff") {
     return gitDiff(args.path ? String(args.path) : undefined, args.staged === true);
   }
-  if (name === "run_powershell") {
-    const command = String(args.command ?? args.script ?? args.cmd ?? "");
-    if (!command.trim()) {
-      throw new Error("command is required. Pass {\"command\":\"Get-ChildItem\"} as the tool arguments.");
+  if (name === "run_project") {
+    const root = args.path ? toolPath(args.path) : workspaceRoot;
+    if (!approval?.autoAllowPowerShell &&
+        !(await promptApproval("Start the local project?", root, approval))) {
+      return { ok: false, error: "User declined to start the project." };
     }
-    if (!approval?.autoAllowPowerShell) {
-      if (!(await promptApproval("Allow the agent to run this PowerShell command?", command, approval))) {
-        return { ok: false, error: "User denied the command." };
+    const status = await projects.run(root, (state) => {
+      if (approval) sendProject(approval.sender, root, state);
+    }, (line) => {
+      if (approval) sendProject(approval.sender, root, projects.status(root), line);
+      approval?.onOutput(line);
+    }, approval?.signal);
+    return { ok: status.phase === "ready", ...status };
+  }
+  if (name === "run_powershell" || name === "run_program") {
+    let executable: string;
+    let argsList: string[];
+    const cwd = args.cwd ? toolPath(args.cwd) : workspaceRoot;
+    if (name === "run_program") {
+      if (!["php", "node"].includes(args.program) || !Array.isArray(args.args) ||
+          args.args.length > 120 || args.args.some((argument: unknown) => typeof argument !== "string" || argument.length > 30_000)) {
+        throw new Error("Supply PHP or Node with up to 120 literal string arguments.");
       }
+      executable = args.program === "php" ? await phpProgram() : "node";
+      argsList = args.args;
+    } else {
+      const command = String(args.command ?? args.script ?? args.cmd ?? "");
+      if (!command.trim()) throw new Error("A PowerShell command is required.");
+      const shell = resolvePowerShell();
+      executable = shell.command;
+      argsList = shell.args.filter((arg) => arg !== "-NoExit").concat(["-NoProfile", "-NonInteractive", "-Command", command]);
     }
-    const shell = resolvePowerShell();
-    const argsList = shell.args.filter((arg) => arg !== "-NoExit").concat(["-NoProfile", "-NonInteractive", "-Command", command]);
+    if (!approval?.autoAllowPowerShell &&
+        !(await promptApproval("Allow the agent to run this command?", executable + "\n" + argsList.join("\n"), approval))) {
+      return { ok: false, error: "User denied the command." };
+    }
     const seconds = Number.isInteger(args.timeout_seconds) ? Math.max(1, Math.min(180, args.timeout_seconds)) : 60;
-    const result = await runProcess(shell.command, argsList, workspaceRoot, seconds * 1000, {
+    const result = await runProcess(executable, argsList, cwd, seconds * 1000, {
       signal: approval?.signal, onOutput: approval?.onOutput,
     });
     return { ok: result.code === 0, exitCode: result.code, stdout: result.stdout.slice(0, 40000), stderr: result.stderr.slice(0, 12000) };
@@ -787,6 +847,7 @@ function registerIpc() {
     const apiKey = String(payload.apiKey || "").trim();
     if (!apiKey) throw new Error("Enter an API key.");
     const validation = await validateApiKey(apiKey);
+    resumePoints.clear();
     session = { apiKey, username: validation.usage?.name || "API key customer", email: "", token: undefined, userId: undefined, workspace: session.workspace };
     saveSession();
     return { session: publicSession(), account: await accountSummary() };
@@ -794,6 +855,7 @@ function registerIpc() {
 
   ipcMain.handle("auth:logout", async () => {
     for (const chat of chats.values()) chat.abort();
+    resumePoints.clear();
     denyAllApprovals();
     try {
       if (session.token) {
@@ -860,6 +922,7 @@ function registerIpc() {
     });
     const data = await readJson(response, "Could not use this API key.");
     if (typeof data.key !== "string" || !data.key) throw new Error("No usable API key was returned.");
+    resumePoints.clear();
     session.apiKey = data.key;
     saveSession();
     return { ok: true };
@@ -876,8 +939,18 @@ function registerIpc() {
     return availableTiers(tierModels(allowed, catalog));
   });
 
-  ipcMain.handle("chat:start", async (event, payload: { requestId: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
+  ipcMain.handle("project:status", () => workspaceRoot ? projects.status(workspaceRoot) : { phase: "stopped", message: "" });
+  ipcMain.handle("project:stop", () => workspaceRoot ? projects.stop(workspaceRoot) : { phase: "stopped", message: "" });
+  ipcMain.handle("project:start", async (event) => {
+    const root = workspaceRoot;
+    if (!root) throw new Error("Open a workspace folder before starting the project.");
+    return projects.run(root, (status) => sendProject(event.sender, root, status),
+      (text) => sendProject(event.sender, root, projects.status(root), text));
+  });
+
+  ipcMain.handle("chat:start", async (event, payload: { requestId: string; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
     if (!session.apiKey) throw new Error("Add an API key before starting chat.");
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(payload.requestId)) throw new Error("Invalid chat request ID.");
     if (payload.model !== "standard" && payload.model !== "uncensored") throw new Error("Choose an available access mode.");
     if (payload.agent && !workspaceRoot) throw new Error("Open a workspace folder first before running plan or agent mode.");
     if (chats.has(payload.requestId)) throw new Error("This request is already active.");
@@ -899,14 +972,22 @@ function registerIpc() {
     signal.addEventListener("abort", cancelApprovals);
     sender.once("destroyed", abort);
     void (async () => {
-      const conversation = (Array.isArray(payload.messages) ? payload.messages : [])
+      const root = workspaceRoot;
+      const mode = payload.mode === "plan" ? "plan" : payload.mode === "agent" ? "agent" : payload.agent ? "agent" : "ask";
+      const candidate = payload.resumeFrom ? resumePoints.get(payload.resumeFrom) : undefined;
+      const checkpoint = candidate?.senderId === sender.id && candidate.root === root &&
+        candidate.mode === mode && candidate.tier === payload.model ? candidate : undefined;
+      const conversation = checkpoint ? [...checkpoint.messages] : (Array.isArray(payload.messages) ? payload.messages : [])
         .filter((message: any) => {
           if (!message || typeof message !== "object") return false;
           if (message.role === "tool") return typeof message.tool_call_id === "string" && message.tool_call_id.length > 0;
           return ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string";
         })
         .map((message: any) => ({ ...message, content: message.content }));
-      const mode = payload.mode === "plan" ? "plan" : payload.mode === "agent" ? "agent" : payload.agent ? "agent" : "ask";
+      if (checkpoint) {
+        conversation.push({ role: "user", content: "Continue the original task. The preceding tool outputs describe completed actions. Do not repeat changes just because a request was interrupted. Verify the current state and finish any remaining authorized work." });
+        if (payload.resumeFrom) resumePoints.delete(payload.resumeFrom);
+      }
       const modeTools = mode === "plan"
         ? AGENT_TOOLS.filter((tool) => READ_ONLY_AGENT_TOOLS.has(tool.function.name))
         : AGENT_TOOLS;
@@ -916,28 +997,48 @@ function registerIpc() {
       const maxRounds = 60;
       const maxAutoContinues = 3;
       let autoContinues = 0;
-      let toolStep = 0;
-      let lastContinuedAt = 0;
+      let toolStep = checkpoint?.steps || 0;
+      let lastContinuedAt = toolStep;
+      let baseMessages = checkpoint?.baseLength || conversation.length;
+      let model = "";
+      let round = 0;
+      let sessionAccepted = false;
+      let lastToolFailed = false;
+
+      function remember() {
+        if (!model || !conversation.length || session.apiKey !== key) return;
+        resumePoints.delete(payload.requestId);
+        resumePoints.set(payload.requestId, {
+          senderId: sender.id, root, mode, tier: payload.model, model,
+          messages: checkpointContext(conversation, baseMessages), baseLength: baseMessages, steps: toolStep,
+        });
+        if (resumePoints.size > 10) resumePoints.delete(resumePoints.keys().next().value!);
+      }
       try {
         const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
         const [allowed, catalog] = await Promise.all([linkedModelIds(key, probeSignal), publicCatalog(probeSignal).catch(() => [])]);
         const choices = tierModels(allowed, catalog)[payload.model];
         const hasImages = attachments.some((item) => Boolean(item.image));
         const visualModel = hasImages ? choices.find((id) => visionCapable(catalog.find((entry: any) => entry.model === id))) : undefined;
-        const model = visualModel || choices[0];
-        if (!model) throw new Error("This access mode is unavailable for the active API key.");
-        if (attachments.length) {
+        model = checkpoint && choices.includes(checkpoint.model) ? checkpoint.model : visualModel || choices[0];
+        if (!model) throw new ChatFailure("access", "This access mode is unavailable for the active API key.");
+        if (checkpoint && model !== checkpoint.model) {
+          throw new ChatFailure("access", "The active key no longer has access to this chat's route. Start a new chat or restore its access.");
+        }
+        if (!checkpoint && attachments.length) {
           const message = conversation.filter((item) => item.role === "user").at(-1);
-          if (!message) throw new Error("Add a message for the attachments.");
+          if (!message) throw new ChatFailure("invalid-request", "Add a message for the attachments.");
           send({ type: "stage", message: hasImages && !visualModel ? "Reading text from images locally…" : "Preparing attachments…" });
           message.content = await attachmentMessage(message.content, attachments, Boolean(visualModel), (image) => windowsOcr(image, signal));
           signal.throwIfAborted();
         }
-        const baseMessages = conversation.length;
+        if (!checkpoint) baseMessages = conversation.length;
         const privateNames = [...allowed, ...catalog.flatMap((item: any) => [item.model, item.display_name].filter((name) => typeof name === "string"))];
         const redact = createModelRedactor(privateNames);
+        const seenToolIds = new Set<string>(conversation.flatMap((message: any) => message.tool_calls?.map((call: any) => call.id) || []));
         for (let step = 0; step < maxRounds; step++) {
           signal.throwIfAborted();
+          round = step + 1;
           compactAgentContext(conversation, baseMessages);
           send({ type: "stage", message: step ? "Reviewing results · round " + (step + 1) : "Waiting for the service…" });
           const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
@@ -963,10 +1064,12 @@ function registerIpc() {
             body: JSON.stringify(body),
             signal: roundSignal,
           });
-          if (!response.ok || !response.body) {
-            void response.body?.cancel().catch(() => null);
-            throw new Error(gatewayError(response.status));
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({})) as { error?: { message?: string }; message?: string };
+            throw gatewayFailure(response.status, body.error?.message || body.message || "");
           }
+          if (!response.body) throw new ChatFailure("stream", "The chat service returned an empty response.");
+          sessionAccepted = true;
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
@@ -983,7 +1086,7 @@ function registerIpc() {
             while (!finished) {
               const { value, done } = await reader.read();
               buffer += done ? decoder.decode() + "\n" : decoder.decode(value, { stream: true });
-              if (buffer.length > 2_000_000) throw new Error("The response exceeded Studio's stream limit.");
+              if (buffer.length > 2_000_000) throw new ChatFailure("stream", "The response exceeded Studio's stream limit.");
               const lines = buffer.split(/\r?\n/);
               buffer = lines.pop() || "";
               finished = done;
@@ -998,7 +1101,10 @@ function registerIpc() {
                 } catch {
                   continue;
                 }
-                if (data?.error) throw new Error("The chat service interrupted the response. Try again.");
+                if (data?.error) {
+                  throw typeof data.error.status === "number" ? gatewayFailure(data.error.status, data.error.message) :
+                    new ChatFailure("stream", "The chat service stopped the response mid-stream.");
+                }
                 if (data?.usage) usage = data.usage;
                 const choice = data?.choices?.[0];
                 if (!choice) continue;
@@ -1041,20 +1147,21 @@ function registerIpc() {
             reader.releaseLock();
           }
           send({ type: "text", content: redact(content) });
-          if (!receivedDone && !finishReason) throw new Error("The chat service disconnected before finishing. Continue the task or try again.");
+          if (!receivedDone && !finishReason) throw new ChatFailure("stream", "The chat service disconnected before completing the response.");
           const toolCalls = Object.keys(pendingTools)
             .sort((left, right) => Number(left) - Number(right))
             .map((key, index) => {
               const item = pendingTools[Number(key)];
-              return { id: item.id || `call_${step}_${index}`, name: item.name, arguments: item.arguments || "{}" };
+              return { id: toolCallId(item.id, step * 64 + index, payload.requestId, seenToolIds), name: item.name, arguments: item.arguments || "{}" };
             })
-            .filter((item) => item.name);
+            .filter((item) => /^[A-Za-z0-9_-]{1,128}$/.test(item.name))
+            .slice(0, 64);
           if (payload.agent && toolCalls.length) {
             if (content.trim()) send({ type: "note", content: redact(content.trim()), step: step + 1 });
             conversation.push({
               role: "assistant",
               content: content || null,
-              ...(reasoning ? { reasoning_content: reasoning } : {}),
+              ...(reasoning ? { reasoning_content: reasoning.slice(0, 45_000) } : {}),
               tool_calls: toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })),
             });
             let reused = 0;
@@ -1103,14 +1210,15 @@ function registerIpc() {
                     send({ type: "tool_output", output: redact(streamedOutput, false), tool_call_id: call.id });
                   },
                 });
-                signal.throwIfAborted();
                 output = JSON.stringify(result);
                 ok = !(result && typeof result === "object" && (("ok" in result && result.ok === false) || "error" in result));
+                lastToolFailed = !ok;
                 if (!ok) failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
                 else if (READ_ONLY_AGENT_TOOLS.has(call.name) && readCache.size < 48) readCache.set(signature, output);
                 send({ type: "tool_result", name: call.name, ok, output: redact(output).slice(0, 48_000), durationMs: Date.now() - startedAt, tool_call_id: call.id });
               } catch (error: any) {
                 if (signal.aborted) throw error;
+                lastToolFailed = true;
                 failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
                 output = JSON.stringify({ error: error?.message || "Tool failed." });
                 send({ type: "tool_result", name: call.name, ok: false, output: redact(output), durationMs: Date.now() - startedAt, tool_call_id: call.id });
@@ -1119,10 +1227,12 @@ function registerIpc() {
               const excerpt = output.length > 18_000
                 ? JSON.stringify({ truncated: true, preview: output.slice(0, 17_000) }) : output;
               conversation.push({ role: "tool", tool_call_id: call.id, content: excerpt });
+              signal.throwIfAborted();
             }
             repeatedRounds = reused === toolCalls.length ? repeatedRounds + 1 : 0;
             if (repeatedRounds >= 3) {
               send({ type: "note", content: "Paused after repeated reads returned the same results. Review the timeline or give the agent a more specific next step.", step: step + 1 });
+              remember();
               send({ type: "done", finishReason: "incomplete", steps: step + 1 });
               return;
             }
@@ -1138,20 +1248,24 @@ function registerIpc() {
             conversation.push({ role: "user", content: "Resume the remaining authorized work. Stop and explain any blocker that requires my input." });
             continue;
           }
-          if (!content.trim()) throw new Error("The service returned no answer. Try again.");
+          if (!content.trim()) throw new ChatFailure("stream", "The chat service returned no final answer.");
+          if (incomplete || finishReason === "length") remember();
           send({ type: "done", usage, finishReason: incomplete ? "incomplete" : finishReason, steps: step + 1 });
           return;
         }
+        remember();
         send({ type: "done", usage: null, finishReason: "max_rounds", steps: maxRounds });
-      } catch (error: any) {
+      } catch (error: unknown) {
+        remember();
         if (controller.signal.aborted) {
           send({ type: "done", usage: null, finishReason: "aborted" });
-        } else if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-          send({ type: "error", message: "The service timed out. You can continue the task or retry." });
         } else {
-          const detail = String(error?.message || "");
-          const safe = /^(The chat service|The active API key|The API balance|The service|The response exceeded|This access mode)/.test(detail);
-          send({ type: "error", message: safe ? detail : "Chat could not connect or complete. Check your connection and API key, then retry." });
+          const failure = classifyChatFailure(error);
+          logEvent("warn", "chat interrupted", "reason=" + failure.reason + " status=" + (failure.status ?? "-") +
+            " round=" + round + " toolSteps=" + toolStep + " accepted=" + sessionAccepted);
+          const evidence = lastToolFailed ? " The last tool also failed. Its output is in the activity timeline." : "";
+          const resume = resumePoints.has(payload.requestId) ? " Choose Continue to resume from the saved results." : "";
+          send({ type: "error", message: failure.message + evidence + resume });
         }
       } finally {
         signal.removeEventListener("abort", cancelApprovals);
@@ -1761,6 +1875,7 @@ function buildAppMenu() {
         pending("Remove All Breakpoints"),
         pending("Add Debug Configuration"),
         { type: "separator" },
+        cmd("Run Project", "run.project"),
         cmd("Run Tests", "run.tests"),
         cmd("Run Current File", "run.currentFile"),
       ],

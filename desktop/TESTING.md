@@ -12,6 +12,12 @@ npm.cmd run dist
 
 `npm.cmd run build` runs TypeScript compilation for main/preload and the Vite renderer build.
 
+## Studio 0.1.3 verification
+
+Rect test served its Laravel health and API routes over IPv4 loopback and the Vite frontend over IPv6 loopback. The Laravel PHPUnit suite ran with SQLite in memory and passed 18 tests with 112 assertions. Studio's launcher verified the frontend and its API proxy without stopping the existing services or modifying student records. The Vite production build also passed in temporary output.
+
+A Windows Electron smoke test exercised the actual project with a mocked chat API. It verified literal PHP arguments, one failing PHP statement followed by HTTP 502, and Resume proceeding through project verification to a final answer without repeating completed commands. A separate launcher test started and stopped a fixture process on localhost.
+
 ## Studio 0.1.2 verification
 
 An isolated Windows Electron test pasted a screenshot, attached PDF, DOCX, XLSX and executable fixtures, and verified file-type detection. The test checked image routing, local Windows OCR, attachment follow-up context, progress scrolling, and read-result reuse. The API responses were mocked. No billable calls were used.

@@ -105,3 +105,10 @@ declare global {
     bf16: any;
   }
 }
+
+
+export type ProjectRun = {
+  phase: "starting" | "ready" | "error" | "stopped";
+  url?: string;
+  message: string;
+};

@@ -41,6 +41,16 @@ const api = {
       return () => ipcRenderer.removeListener("chat:event", wrapped);
     },
   },
+  project: {
+    start: () => ipcRenderer.invoke("project:start"),
+    status: () => ipcRenderer.invoke("project:status"),
+    stop: () => ipcRenderer.invoke("project:stop"),
+    onEvent: (listener: (event: any) => void) => {
+      const wrapped = (_event: any, payload: any) => listener(payload);
+      ipcRenderer.on("project:event", wrapped);
+      return () => ipcRenderer.removeListener("project:event", wrapped);
+    },
+  },
   workspace: {
     current: () => ipcRenderer.invoke("workspace:current"),
     open: () => ipcRenderer.invoke("workspace:open"),

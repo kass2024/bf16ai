@@ -10,6 +10,7 @@ export type ChatSession = {
   pendingAttachments: number;
   attachmentError: string;
   requestId: string;
+  lastRequestId: string;
   startedAt: number;
   stage: string;
   error: string;
@@ -19,7 +20,7 @@ export function newSession(messages: ChatMessage[] = [], id: string = crypto.ran
   const first = messages.find((message) => message.role === "user");
   return {
     id, title: first ? chatTitle(first.content) : "New agent", messages, draft: "", attachments: [], recentAttachments: [], pendingAttachments: 0, attachmentError: "",
-    requestId: "", startedAt: 0, stage: "Ready", error: "",
+    requestId: "", lastRequestId: "", startedAt: 0, stage: "Ready", error: "",
   };
 }
 
@@ -64,7 +65,7 @@ export function toolLabel(name?: string) {
     list_directory: "List folder", read_file: "Read file", search_workspace: "Search workspace",
     write_file: "Write file", replace_in_file: "Edit file", create_directory: "Create folder",
     move_file: "Move file", delete_file: "Delete file", git_status: "Check Git status",
-    git_diff: "Review changes", run_powershell: "Run shell command",
+    git_diff: "Review changes", run_powershell: "Run shell command", run_program: "Run program", run_project: "Start and verify project",
   };
   return name && labels[name] || "Workspace action";
 }
@@ -123,7 +124,7 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
       });
       const content = final?.content.replace(/^\s*\[\[TASK_(?:IN)?COMPLETE\]\]\s*$/gm, "").trimEnd();
       if (final && content) next.push({ ...final, content, streaming: false, error: failed, final: !incomplete && !stopped && !failed, usage: event.usage });
-      return { ...chat, stage, error: failed ? event.message || "The request failed. Try again." : "", requestId: "", messages: next };
+      return { ...chat, stage, error: failed ? event.message || "The request failed. Try again." : "", requestId: "", lastRequestId: event.requestId, messages: next };
     }
     default:
       return chat;

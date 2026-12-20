@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { availableTiers, compactAgentContext, createModelRedactor, tierModels } = require("../dist-electron/chatRuntime");
+const { availableTiers, checkpointContext, classifyChatFailure, compactAgentContext, createModelRedactor, gatewayFailure, tierModels, toolCallId } = require("../dist-electron/chatRuntime");
 const { attachmentMessage, validateAttachments, visionCapable } = require("../dist-electron/attachmentContext");
 const { runProcess } = require("../dist-electron/processRunner");
 
@@ -77,5 +77,72 @@ test("long agent runs drop whole old tool rounds without losing the user's conte
   assert.deepEqual(messages.slice(0, 2), [{ role: "system" }, { role: "user" }]);
   for (let index = 2; index < messages.length; index += 2) {
     assert.equal(messages[index].tool_calls[0].id, messages[index + 1].tool_call_id);
+  }
+});
+
+test("gateway diagnostics separate an accepted key from a later service failure", () => {
+  assert.equal(classifyChatFailure(gatewayFailure(401, "", true)).reason, "access");
+  const gateway = classifyChatFailure(gatewayFailure(502, "private-provider internal name"));
+  assert.equal(gateway.reason, "gateway");
+  assert.match(gateway.message, /HTTP 502/);
+  assert.doesNotMatch(gateway.message, /API key|private-provider/);
+  assert.equal(gatewayFailure(400, "prompt is too large").reason, "context-limit");
+  assert.equal(classifyChatFailure(new TypeError("fetch failed")).reason, "connection");
+});
+
+test("resume preserves completed tool results and removes calls interrupted before execution", () => {
+  const original = [{ role: "system", content: "settings" }, { role: "user", content: "run project" }];
+  const calls = [{ id: "done" }, { id: "pending" }];
+  const result = { role: "tool", tool_call_id: "done", content: "failed with PHP parse error" };
+  const saved = checkpointContext([...original, { role: "assistant", tool_calls: calls }, result], 2);
+  assert.deepEqual(saved, [...original, { role: "assistant", tool_calls: [calls[0]] }, result]);
+  assert.deepEqual(checkpointContext([...original, { role: "assistant", tool_calls: calls }], 2), original);
+});
+
+test("gateway tool IDs stay valid, and a large current batch fits without losing result pairs", () => {
+  const seen = new Set();
+  assert.equal(toolCallId("keep_this", 0, "request-id", seen), "keep_this");
+  assert.match(toolCallId("tool.read:4", 1, "request-id", seen), /^[A-Za-z0-9_-]+$/);
+  assert.notEqual(toolCallId("keep_this", 2, "request-id", seen), "keep_this");
+  const messages = [{ role: "user", content: "current request" },
+    { role: "assistant", tool_calls: [{ id: "large" }] },
+    { role: "tool", tool_call_id: "large", content: "a".repeat(10_000) }];
+  compactAgentContext(messages, 1, 2500);
+  assert.equal(messages[2].tool_call_id, "large");
+  assert.equal(JSON.parse(messages[2].content).truncated, true);
+});
+
+test("Run Project starts and stops its own local server", async () => {
+  const { ProjectRunner } = require("../dist-electron/projectRunner");
+  const fs = require("node:fs/promises");
+  const http = require("node:http");
+  const path = require("node:path");
+  const temporary = await fs.realpath(require("node:os").tmpdir());
+  const root = await fs.mkdtemp(path.join(temporary, "studio-launch-test-"));
+  const reserve = http.createServer();
+  await new Promise((resolve) => reserve.listen(0, "127.0.0.1", resolve));
+  const port = reserve.address().port;
+  await new Promise((resolve) => reserve.close(resolve));
+  const launcher = new ProjectRunner(8000, port);
+  try {
+    const entry = path.join(root, "node_modules", "vite", "bin");
+    await fs.mkdir(entry, { recursive: true });
+    await fs.writeFile(path.join(root, "package.json"), JSON.stringify({ devDependencies: { vite: "*" } }));
+    await fs.writeFile(path.join(root, "index.html"), "<title>Workspace fixture</title>");
+    await fs.writeFile(path.join(entry, "vite.js"), [
+      "const http = require('node:http');",
+      "const port = Number(process.argv[process.argv.indexOf('--port') + 1]);",
+      "http.createServer((_request, response) => response.end('workspace fixture')).listen(port, '127.0.0.1');",
+    ].join("\n"));
+    const state = await launcher.run(root, () => {}, () => {});
+    assert.equal(state.phase, "ready", state.message);
+    assert.equal(await (await fetch(state.url)).text(), "workspace fixture");
+    assert.equal(launcher.stop(root).phase, "stopped");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await assert.rejects(fetch(state.url, { signal: AbortSignal.timeout(1200) }));
+  } finally {
+    launcher.stop(root);
+    assert.equal(path.dirname(await fs.realpath(root)), temporary);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
