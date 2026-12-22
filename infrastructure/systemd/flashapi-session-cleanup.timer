@@ -1,0 +1,10 @@
+[Unit]
+Description=Run FlashAPI gateway session cleanup every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

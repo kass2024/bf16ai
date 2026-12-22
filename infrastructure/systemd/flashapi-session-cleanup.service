@@ -1,0 +1,9 @@
+[Unit]
+Description=Prune stale FlashAPI gateway sessions
+After=docker.service
+ConditionPathExists=/opt/flashapi-live/.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/flashapi-live
+ExecStart=/opt/flashapi-live/scripts/prune-sessions.sh
