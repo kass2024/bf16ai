@@ -502,6 +502,42 @@ export default function App() {
     setShowChat(true);
   }
 
+  function closeChat(id: string) {
+    const target = chats.find((item) => item.id === id);
+    if (!target) return;
+    if (target.requestId) void api.chat.abort(target.requestId);
+    void api.chat.forget?.(id);
+    const remaining = chats.filter((item) => item.id !== id);
+    if (!remaining.length) {
+      const empty = newSession();
+      setChats([empty]);
+      activateChat(empty.id);
+      return;
+    }
+    setChats(remaining);
+    if (id === chat.id) {
+      const index = chats.findIndex((item) => item.id === id);
+      activateChat((remaining[index] || remaining[remaining.length - 1]).id);
+    }
+  }
+
+  function editExistingMessage(message: ChatMessage, content: string) {
+    if (chatBusy) return;
+    const index = messages.findIndex((item) => item.id === message.id);
+    if (index < 0) return;
+    const kept = messages.slice(0, index);
+    void api.chat.forget?.(chat.id);
+    updateChat(chat.id, (current) => ({
+      ...current,
+      messages: kept,
+      title: kept.some((item) => item.role === "user") ? current.title : chatTitle(content),
+      draft: "",
+      error: "",
+      lastRequestId: "",
+    }));
+    void sendMessage(undefined, { prompt: content, historyMessages: kept, edited: true });
+  }
+
   function clearChat(all = false) {
     if (all) {
       for (const item of chats) if (item.requestId) void api.chat.abort(item.requestId);
@@ -535,7 +571,8 @@ export default function App() {
     } catch (err: any) {
       setModels([]);
       setSelectedModel("");
-      setNotice("Could not load the available access modes.");
+      const detail = String(err?.message || "").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+      setNotice(detail ? "Could not load the available access modes. " + detail : "Could not load the available access modes.");
     }
   }
 
@@ -1265,7 +1302,7 @@ export default function App() {
     }
   }
 
-  async function sendMessage(event?: FormEvent, override?: { prompt?: string; mode?: "ask" | "plan" | "agent"; resume?: boolean }) {
+  async function sendMessage(event?: FormEvent, override?: { prompt?: string; mode?: "ask" | "plan" | "agent"; resume?: boolean; historyMessages?: ChatMessage[]; edited?: boolean }) {
     event?.preventDefault();
     const newFiles = chat.attachments;
     const prompt = (override?.prompt ?? chatInput).trim() || (newFiles.length ? "Identify and interpret the attached material." : "");
@@ -1273,7 +1310,23 @@ export default function App() {
     if (!prompt || chatBusy || readingAttachments.current.has(chat.id)) return;
     const attachments = newFiles.length ? newFiles : chat.recentAttachments;
     if (!session?.hasApiKey) { setShowKeySetup(true); return; }
-    if (!selectedModel) { setChatError("Choose an available access mode first."); return; }
+    let modelForRequest = selectedModel;
+    if (!modelForRequest) {
+      try {
+        const list: ModelTier[] = await api.models.list();
+        setModels(list);
+        modelForRequest = list[0] || "";
+        if (modelForRequest) setSelectedModel(modelForRequest);
+      } catch (err: any) {
+        const detail = String(err?.message || "").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+        setChatError(detail ? "Could not load the available access modes. " + detail : "Could not load the available access modes.");
+        return;
+      }
+    }
+    if (!modelForRequest) {
+      setChatError("This API key has no available access mode. Connect another API key or enable access for this key.");
+      return;
+    }
     if (mode !== "ask" && !workspace) {
       setChatError("Open a workspace folder first so the AI can inspect real project files.");
       return;
@@ -1310,7 +1363,8 @@ export default function App() {
         systemParts.push("Currently open file: " + active.path + "\n" + active.content.slice(0, 120_000));
       }
     }
-    const history = messages
+    const sourceMessages = override?.historyMessages ?? messages;
+    const history = sourceMessages
       .filter((message) => !message.error && !message.streaming && message.content.trim().length > 0 && (message.role === "user" || message.role === "assistant"))
       .slice(-20)
       .map((message) => ({ role: message.role, content: message.content }));
@@ -1334,13 +1388,14 @@ export default function App() {
     const target = chat.id;
     updateChat(target, (current) => ({
       ...current, title: current.messages.length ? current.title : chatTitle(prompt),
-      messages: [...current.messages, userMessage, assistantMessage], draft: "", error: "", attachmentError: "",
+      messages: [...(override?.historyMessages ?? current.messages), userMessage, assistantMessage], draft: "", error: "", attachmentError: "",
       attachments: [], recentAttachments: attachments, requestId, startedAt: Date.now(), stage: "Starting request...",
     }));
     try {
       await api.chat.start({
-        requestId, chatId: chat.id, resumeFrom: override?.resume && !newFiles.length ? chat.lastRequestId : undefined,
-        model: selectedModel, messages: apiMessages, attachments, temperature, maxTokens: 4096, agent: mode !== "ask" && Boolean(workspace), mode, autoAllowPowerShell, autoApproveFileChanges, autoContinue });
+        requestId, chatId: chat.id, resumeFrom: override?.resume && !newFiles.length && !override?.edited ? chat.lastRequestId : undefined,
+        resetContext: Boolean(override?.edited),
+        model: modelForRequest, messages: apiMessages, attachments, temperature, maxTokens: 4096, agent: mode !== "ask" && Boolean(workspace), mode, autoAllowPowerShell, autoApproveFileChanges, autoContinue });
     } catch (error: any) {
       updateChat(target, (current) => updateFromEvent(current, { requestId, type: "error", message: error?.message || "Chat could not start." }));
     }
@@ -2005,11 +2060,17 @@ export default function App() {
             </div>
           </div>
           <nav className="chat-sessions" aria-label="Agent chats">
-            {chats.map((item) => <button key={item.id} type="button" className={item.id === chat.id ? "active" : ""}
-              aria-current={item.id === chat.id ? "true" : undefined} title={item.title} onClick={() => activateChat(item.id)}>
-              {item.requestId && <span className="chat-session-dot" aria-label="Running" />}
-              <span>{item.title}</span>
-            </button>)}
+            {chats.map((item) => (
+              <div key={item.id} className={"chat-session" + (item.id === chat.id ? " active" : "")}>
+                <button type="button" className={item.id === chat.id ? "active" : ""}
+                  aria-current={item.id === chat.id ? "true" : undefined} title={item.title} onClick={() => activateChat(item.id)}>
+                  {item.requestId && <span className="chat-session-dot" aria-label="Running" />}
+                  <span>{item.title}</span>
+                </button>
+                <button type="button" className="chat-session-close" aria-label={"Close " + item.title} title="Close agent"
+                  onClick={(event) => { event.stopPropagation(); closeChat(item.id); }}>×</button>
+              </div>
+            ))}
           </nav>
           <div className={"agent-stage-bar" + (chatBusy ? " active" : "")}>
             <span className={"agent-stage-dot" + (chatBusy ? " active" : "")} />
@@ -2051,7 +2112,7 @@ export default function App() {
             )}
               <ChatTimeline messages={messages} showOlder={showOlderMessages} onShowOlder={() => setShowOlderMessages(true)}
                 onOpenFile={openChatFile} onRespond={(message, allow) => void respondApproval(message, allow)}
-                busy={chatBusy} stage={agentStage} />
+                busy={chatBusy} stage={agentStage} onEditMessage={editExistingMessage} />
             </div>
           </div>
           {showJumpToLatest && <button type="button" className="jump-latest" onClick={jumpToLatest} aria-label="Scroll to latest message" title="Scroll to latest message">↓</button>}

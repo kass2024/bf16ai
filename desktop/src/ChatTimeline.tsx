@@ -414,7 +414,21 @@ function ApprovalCard({ message, onRespond }: { message: ChatMessage; onRespond:
   );
 }
 
-function UserMessage({ message }: { message: ChatMessage }) {
+function UserMessage({ message, onEdit, busy }: {
+  message: ChatMessage;
+  onEdit?: (message: ChatMessage, content: string) => void;
+  busy: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(message.content);
+
+  function save() {
+    const content = draft.trim();
+    if (!content || busy) return;
+    setEditing(false);
+    onEdit?.(message, content);
+  }
+
   return (
     <article className="user-turn">
       {Boolean(message.attachments?.length) && (
@@ -424,10 +438,33 @@ function UserMessage({ message }: { message: ChatMessage }) {
             : <span key={item.id} className="user-attachment-file" title={item.detail}>{item.kind === "Image" ? "Image · " : ""}{item.name}</span>)}
         </div>
       )}
-      <div className="user-bubble">
-        <div className="chat-message-content">{message.content}</div>
-        <CopyButton text={message.content} />
-      </div>
+      {editing ? (
+        <div className="user-bubble user-edit">
+          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} aria-label="Edit message" autoFocus
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setEditing(false);
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                save();
+              }
+            }} />
+          <div className="user-edit-actions">
+            <button type="button" className="ghost-button small" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="button" className="primary-button small" disabled={busy || !draft.trim()} onClick={save}>Send edited message</button>
+          </div>
+        </div>
+      ) : (
+        <div className="user-bubble">
+          <div className="chat-message-content">{message.content}</div>
+          <div className="user-message-actions">
+            <CopyButton text={message.content} />
+            {onEdit && (
+              <button type="button" className="message-edit" disabled={busy} title="Edit this message"
+                onClick={() => { setDraft(message.content); setEditing(true); }}>Edit</button>
+            )}
+          </div>
+        </div>
+      )}
     </article>
   );
 }
@@ -452,7 +489,7 @@ function renderTool(message: ChatMessage, onOpen: (path: string) => void): React
 }
 
 export const ChatTimeline = memo(function ChatTimeline({
-  messages, showOlder, onShowOlder, onOpenFile, onRespond, busy, stage,
+  messages, showOlder, onShowOlder, onOpenFile, onRespond, busy, stage, onEditMessage,
 }: {
   messages: ChatMessage[];
   showOlder: boolean;
@@ -461,6 +498,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   onRespond: (message: ChatMessage, allow: boolean) => void;
   busy: boolean;
   stage: string;
+  onEditMessage?: (message: ChatMessage, content: string) => void;
 }) {
   const timeline = messages.filter((message) => !(message.streaming && message.role === "assistant" && !message.content.trim()));
   const hidden = Math.max(0, timeline.length - 120);
@@ -494,7 +532,7 @@ export const ChatTimeline = memo(function ChatTimeline({
           <span aria-hidden="true">›</span>
         </div>,
       );
-    } else if (message.role === "user") nodes.push(<UserMessage key={message.id} message={message} />);
+    } else if (message.role === "user") nodes.push(<UserMessage key={message.id} message={message} onEdit={onEditMessage} busy={busy} />);
     else if (message.role === "progress") {
       nodes.push(<div key={message.id} className="progress-note"><MarkdownView content={message.content} /></div>);
     } else nodes.push(<AssistantMessage key={message.id} message={message} />);

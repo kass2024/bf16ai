@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- Fixed direct API-key access by reusing the same key binding across model loading and chat rounds, so a valid connected key loads its access modes and starts chat reliably.
+- Chat follows the first available access mode when the selector has not finished loading, with clearer load errors.
+- Edit any previous user message to branch the chat from that point; the conversation memory for the chat is reset for the edited branch.
+- Close individual agent chats from the session list, including clearing that chat's saved conversation memory and stopping its active request.
+
 ## 0.1.5
 
 - Conversation continuity: follow-up messages in the same chat and project reuse prior tool calls, file changes, command results and answers. Memory is encrypted locally, survives restarts, stays isolated per chat/project/account/key, and is cleared when a chat is cleared.

@@ -334,6 +334,17 @@ textarea { resize: vertical; }
 .chat-sessions button { display: flex; align-items: center; gap: .4rem; flex: 0 0 auto; max-width: 230px; min-width: 0; color: var(--muted); background: transparent; border: 1px solid transparent; padding: .36rem .6rem; box-shadow: none; font-size: .72rem; }
 .chat-sessions button.active { color: var(--ink); background: var(--panel); border-color: var(--line); }
 .chat-sessions button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-session { display: flex; align-items: center; flex: 0 0 auto; max-width: 250px; min-width: 0; border: 1px solid transparent; border-radius: .4rem; }
+.chat-session.active { background: var(--panel); border-color: var(--line); }
+.chat-sessions .chat-session > button:first-child { border-color: transparent; background: transparent; max-width: 220px; padding-right: .25rem; }
+.chat-sessions .chat-session-close { flex: 0 0 auto; padding: .2rem .45rem; margin-right: .15rem; color: var(--muted); border: 0; background: transparent; font-size: .9rem; line-height: 1; }
+.chat-sessions .chat-session-close:hover { color: var(--ink); background: var(--panel-2); }
+.user-message-actions { display: flex; align-items: center; gap: .35rem; }
+.message-edit { border: 0; background: transparent; color: var(--muted); font-size: .7rem; padding: .15rem .3rem; cursor: pointer; }
+.message-edit:hover:not(:disabled) { color: var(--ink); }
+.user-bubble.user-edit { width: min(100%, 620px); }
+.user-edit textarea { width: 100%; min-height: 90px; resize: vertical; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: .45rem; padding: .55rem; font: inherit; }
+.user-edit-actions { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .45rem; }
 .chat-session-dot { display: inline-block; width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--accent); }
 .agent-stage-bar { min-height: 32px; flex-wrap: wrap; }
 .agent-stage-bar > [role=status] { flex: 1; min-width: 100px; }

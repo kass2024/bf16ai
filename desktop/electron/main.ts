@@ -286,9 +286,16 @@ function directKeyId(value: string) {
   return parseInt(createHash("sha256").update(value).digest("hex").slice(0, 12), 16);
 }
 
+let directBinding: AccountKey | undefined;
+
 function currentKey(owner = session) {
   if (owner === session && owner.directKey && owner.apiKey) {
-    return { owner, id: directKeyId(owner.apiKey), value: owner.apiKey, direct: true };
+    // Keep one binding object for a directly connected key so identity checks
+    // across model loading and chat rounds refer to the same connection.
+    if (!directBinding || directBinding.owner !== owner || directBinding.value !== owner.apiKey) {
+      directBinding = { owner, id: directKeyId(owner.apiKey), value: owner.apiKey, direct: true };
+    }
+    return directBinding;
   }
   return connectedKey?.owner === owner && owner === session && owner.token &&
     connectedKey.id === owner.selectedKeyId ? connectedKey : undefined;
@@ -1310,7 +1317,7 @@ function registerIpc() {
       (text) => sendProject(event.sender, root, projects.status(root), text));
   });
 
-  ipcMain.handle("chat:start", async (event, payload: { requestId: string; chatId?: string; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
+  ipcMain.handle("chat:start", async (event, payload: { requestId: string; chatId?: string; resetContext?: boolean; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
     requireStudioFrame(event);
     const owner = session;
     const binding = currentKey(owner);
@@ -1352,7 +1359,8 @@ function registerIpc() {
           return ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string";
         })
         .map((message: any) => ({ ...message, content: message.content }));
-      const remembered = chatId ? conversationMemory.get(JSON.stringify([chatId, project])) : undefined;
+      if (payload.resetContext && chatId) clearConversationMemory(chatId);
+      const remembered = chatId && !payload.resetContext ? conversationMemory.get(JSON.stringify([chatId, project])) : undefined;
       const reusable = !checkpoint && canReuseConversation(remembered, {
         chatId, project, tier: payload.model, userId: owner.userId ?? null, keyId: binding.id,
       }) ? remembered : undefined;

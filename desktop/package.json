@@ -1,6 +1,6 @@
 {
   "name": "bf16tech-desktop",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Bf16Tech desktop AI workspace with editor, file explorer, embedded PowerShell and AI chat.",
   "main": "dist-electron/main.js",
