@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+
+- Conversation continuity: follow-up messages in the same chat and project reuse prior tool calls, file changes, command results and answers. Memory is encrypted locally, survives restarts, stays isolated per chat/project/account/key, and is cleared when a chat is cleared.
+- Compaction now keeps a summary of earlier requests, answers and actions when old tool rounds are shortened.
+- Faster agent rounds: read-only tool batches run in parallel, key ownership verification is cached for up to 60 seconds within a request, model rounds can run up to 5 minutes and requests up to 45 minutes.
+- Direct API-key sign-in and pasted-key setup, interactive timeline with diff cards, command cards, exploration groups, reasoning/thinking blocks, elapsed work status, changed-files review and jump-to-latest.
+
 ## 0.1.4
 
 - Fixed renderer crashes and freezes from unbounded streaming output, large chat history rendering, repeated localStorage writes and missing render error boundaries.

@@ -15,6 +15,8 @@ const api = {
   auth: {
     session: () => ipcRenderer.invoke("auth:session"),
     login: (username: string, password: string) => ipcRenderer.invoke("auth:login", { username, password }),
+    apiKeyLogin: (apiKey: string) => ipcRenderer.invoke("auth:apiKeyLogin", { apiKey }),
+    setApiKey: (apiKey: string) => ipcRenderer.invoke("auth:setApiKey", { apiKey }),
     onChange: (listener: (session: any) => void) => {
       const wrapped = (_event: any, session: any) => listener(session);
       ipcRenderer.on("auth:changed", wrapped);
@@ -38,6 +40,7 @@ const api = {
     start: (payload: any) => ipcRenderer.invoke("chat:start", payload),
     abort: (requestId: string) => ipcRenderer.invoke("chat:abort", { requestId }),
     respondApproval: (approvalId: string, allow: boolean) => ipcRenderer.invoke("chat:approval", { approvalId, allow }),
+    forget: (chatId?: string, all = false) => ipcRenderer.invoke("chat:forget", { chatId, all }),
     onEvent: (listener: (event: any) => void) => {
       const wrapped = (_event: any, payload: any) => listener(payload);
       ipcRenderer.on("chat:event", wrapped);

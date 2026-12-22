@@ -45,7 +45,11 @@ function cleanMessages(messages: unknown): ChatMessage[] {
   if (!Array.isArray(messages)) return [];
   return messages.filter((item) => item && typeof item.id === "string" && typeof item.content === "string")
     .filter((item) => ["user", "assistant", "tool", "approval", "progress"].includes(item.role) && item.approvalStatus !== "pending")
-    .map(({ reasoning, ...item }) => item.streaming ? { ...item, streaming: false, toolStatus: item.role === "tool" ? "stopped" : item.toolStatus } : item);
+    .map(({ reasoning, ...item }) => {
+      const restored = item.streaming ? { ...item, streaming: false, toolStatus: item.role === "tool" ? "stopped" : item.toolStatus } : item;
+      if (typeof reasoning === "string" && reasoning) return { ...restored, reasoning: reasoning.slice(-12_000) };
+      return restored;
+    });
 }
 
 const MAX_SAVED_MESSAGES = 140;
@@ -59,6 +63,8 @@ export function saveChats(chats: ChatSession[]) {
       content: message.content.length > 60_000 ? message.content.slice(-60_000) : message.content,
       toolArgs: message.toolArgs?.slice(0, 8_000),
       toolOutput: message.toolOutput?.slice(-8_000),
+      reasoning: message.reasoning?.slice(-12_000),
+      attachments: message.attachments?.map(({ image, ...attachment }) => attachment),
     })),
   }));
   try {
@@ -101,6 +107,18 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
       return { ...chat, stage: event.message };
     case "text":
       return { ...chat, messages: assistant({ content: event.content }) };
+    case "reasoning": {
+      const content = String(event.content || "").trim();
+      if (!content) return chat;
+      const id = "thought_" + chat.requestId + "_" + (event.step ?? 0);
+      const existing = messages.find((message) => message.id === id);
+      if (existing) {
+        return { ...chat, messages: messages.map((message) => message.id === id ? { ...message, content, reasoning: content } : message) };
+      }
+      return { ...chat, messages: [...messages, {
+        id, requestId: chat.requestId, role: "progress", kind: "thought", content, reasoning: content, createdAt: Date.now(),
+      }] };
+    }
     case "note": {
       const content = event.content.replace(/^\s*\[\[TASK_INCOMPLETE\]\]\s*$/gm, "").trim();
       if (!content) return { ...chat, messages: assistant({ content: "" }) };
@@ -118,7 +136,7 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
       return { ...chat, stage: "Waiting for approval", messages: [...messages, {
         id: "approval_" + event.approvalId, requestId: chat.requestId, role: "approval", content: event.title,
         approvalId: event.approvalId, approvalTitle: event.title, approvalDetail: event.detail,
-        approvalStatus: "pending", toolStep: event.step,
+        approvalStatus: "pending", toolStep: event.step, toolName: event.toolName,
       }] };
     case "approval_expired":
       return { ...chat, stage: "Approval expired - continuing", messages: messages.map((message) =>
@@ -148,7 +166,15 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
         return message;
       });
       const content = final?.content.replace(/^\s*\[\[TASK_(?:IN)?COMPLETE\]\]\s*$/gm, "").trimEnd();
-      if (final && content) next.push({ ...final, content, streaming: false, error: failed, final: !incomplete && !stopped && !failed, usage: event.usage });
+      if (chat.startedAt) {
+        const durationMs = Math.max(0, Date.now() - chat.startedAt);
+        next.push({
+          id: "duration_" + event.requestId, requestId: event.requestId, role: "progress", kind: "duration",
+          content: stopped ? "Stopped" : failed ? "Failed" : incomplete ? "Paused" : "Worked",
+          durationMs, createdAt: Date.now(),
+        });
+      }
+      if (final && content) next.push({ ...final, content, streaming: false, error: failed, final: !incomplete && !stopped && !failed, usage: event.usage, durationMs: chat.startedAt ? Math.max(0, Date.now() - chat.startedAt) : undefined });
       if (!failed && !stopped && incomplete) {
         next.push({
           id: "paused_" + event.requestId, requestId: "", role: "progress",

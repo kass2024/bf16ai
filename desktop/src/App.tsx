@@ -1,31 +1,16 @@
-import { type CSSProperties, type FormEvent, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import MarkdownView, { CodeBlock } from "./MarkdownView";
 import EditorLoading from "./EditorLoading";
 import { ATTACHMENT_LIMIT, prepareAttachment } from "./attachments";
 import "./monaco-local";
 import { chatTitle, loadChats, newSession, saveChats, toolLabel, updateFromEvent, type ChatSession } from "./chatSessions";
+import { ChangesReview, ChatTimeline } from "./ChatTimeline";
 import type { AccountSummary, ChatAttachment, ChatMessage, DirEntry, KeyInfo, ModelTier, OpenFile, ProjectRun, PublicSession, SearchMatch, WorkspaceInfo, WorkspaceRoot } from "./types";
 
 const api = window.bf16;
 const tierName = (tier: ModelTier) => tier === "uncensored" ? "Uncensored" : "Standard";
-
-function filePreview(text: string, fallback: string): { code: string; language: string } {
-  try {
-    const value = JSON.parse(text);
-    if (typeof value.command === "string") return { code: value.command, language: "powershell" };
-    if (typeof value.stdout === "string" || typeof value.stderr === "string") {
-      return { code: [value.stdout?.trimEnd(), value.stderr?.trimEnd()].filter(Boolean).join("\n") || "Command returned no output.", language: "text" };
-    }
-    const code = value.content ?? value.new_text;
-    if (typeof code === "string") return { code, language: value.path ? languageForFile(value.path) : fallback };
-    return { code: JSON.stringify(value, null, 2), language: "json" };
-  } catch {
-    return { code: text, language: fallback };
-  }
-}
 
 const SYSTEM_PROMPT = `You are Bf16Tech Studio, an expert autonomous coding agent embedded in the user's desktop IDE.
 Give precise, actionable answers. Use markdown fenced code blocks with language identifiers.
@@ -73,60 +58,52 @@ function formatBytes(value: number) {
   return (value / 1024 / 1024).toFixed(2) + " MB";
 }
 
-const ToolStep = memo(function ToolStep({ message }: { message: ChatMessage }) {
-  const [expanded, setExpanded] = useState(Boolean(message.streaming || message.toolStatus === "error"));
-  useEffect(() => {
-    if (message.toolStatus === "error") setExpanded(true);
-  }, [message.toolStatus]);
-
-  const status = message.streaming ? "Running" : message.toolReused ? "Reused result" : message.toolStatus === "ok" ? "Completed" :
-    message.toolStatus === "stopped" ? "Stopped" : "Failed";
-  return (
-    <details className={"agent-step " + (message.toolStatus || "running")} open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary className="agent-step-head">
-        <span className={"agent-step-dot " + (message.toolStatus || "running")} />
-        <strong>{message.toolStep ? "Step " + message.toolStep + " / " : ""}{toolLabel(message.toolName)}</strong>
-        <span className="agent-step-status">{status}
-          {typeof message.toolDurationMs === "number" && " / " + (message.toolDurationMs / 1000).toFixed(1) + "s"}
-        </span>
-      </summary>
-      {expanded && <>
-        <div className="agent-step-section"><span>Input</span><CodeBlock {...filePreview(message.toolArgs || "{}", "json")} /></div>
-        {message.toolOutput && <div className="agent-step-section"><span>Output</span><CodeBlock {...filePreview(message.toolOutput, "text")} follow={Boolean(message.streaming)} /></div>}
-      </>}
-    </details>
-  );
-});
-
 function BrandMark() {
   return <span className="brand-mark" aria-hidden="true">B</span>;
 }
 
 function LoginView({
-  onAccountLogin, busy, error,
+  onAccountLogin,
+  onApiKeyLogin,
+  busy,
+  error,
 }: {
   onAccountLogin: (username: string, password: string) => Promise<void>;
+  onApiKeyLogin: (apiKey: string) => Promise<void>;
   busy: boolean;
   error: string;
 }) {
+  const [mode, setMode] = useState<"account" | "key">("account");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [apiKey, setApiKey] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    await onAccountLogin(username, password);
+    if (mode === "account") await onAccountLogin(username, password);
+    else await onApiKeyLogin(apiKey);
   }
 
   return (
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand"><BrandMark /><span>Bf16Tech Studio</span></div>
-        <p className="login-subtitle">Sign in to connect an API key created in your Bf16Tech account.</p>
-        <label>Username or email<input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus autoComplete="username" required /></label>
-        <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+        <p className="login-subtitle">Sign in with your Bf16Tech account, or connect one of your API keys directly. Each key can have its own access modes.</p>
+        <div className="login-tabs" role="tablist">
+          <button type="button" className={mode === "account" ? "active" : ""} onClick={() => setMode("account")}>Account login</button>
+          <button type="button" className={mode === "key" ? "active" : ""} onClick={() => setMode("key")}>API key</button>
+        </div>
+        {mode === "account" ? (
+          <>
+            <label>Username or email<input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus autoComplete="username" required /></label>
+            <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+          </>
+        ) : (
+          <label>Bf16Tech API key<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." autoFocus autoComplete="off" required /></label>
+        )}
         {error && <div className="form-error" role="alert">{error}</div>}
-        <button className="primary-button" type="submit" disabled={busy}>{busy ? "Signing in..." : "Sign in to Bf16Tech"}</button>
+        <button className="primary-button" type="submit" disabled={busy}>{busy ? "Signing in..." : mode === "account" ? "Sign in to Bf16Tech" : "Connect with API key"}</button>
+        <div className="login-foot">API: <span>https://bf16.tech</span></div>
       </form>
     </div>
   );
@@ -145,6 +122,20 @@ function KeySetupModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [newKeyName, setNewKeyName] = useState("Bf16Tech Desktop");
+  const [pastedKey, setPastedKey] = useState("");
+
+  async function usePastedKey() {
+    if (!pastedKey.trim()) return;
+    setBusy(true); setError("");
+    try {
+      await api.auth.setApiKey(pastedKey.trim());
+      await onDone();
+    } catch (err: any) {
+      setError(err?.message || "The API key was rejected.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function loadKeys() {
     try {
@@ -211,7 +202,7 @@ function KeySetupModal({
           <h2>Choose an API key for Studio</h2>
           <button className="ghost-button small" type="button" onClick={onClose}>Close</button>
         </div>
-        <p className="hint">Select an active key from this account or create one. Usage is billed to the account that issued the key.</p>
+        <p className="hint">Select an active key from this account, create one, or paste a key. Each API key can allow different access modes.</p>
         {error && <div className="form-error">{error}</div>}
         <div className="key-list">
           {keys.length === 0 && <div className="empty-note">No API keys found for this account yet.</div>}
@@ -251,6 +242,13 @@ function KeySetupModal({
               </div>
             </div>
           )}
+        </div>
+        <div className="modal-section">
+          <h3>Or paste an API key</h3>
+          <div className="inline-row">
+            <input type="password" value={pastedKey} onChange={(event) => setPastedKey(event.target.value)} placeholder="sk-..." autoComplete="off" />
+            <button type="button" className="primary-button" disabled={busy || !pastedKey.trim()} onClick={() => void usePastedKey()}>Use pasted key</button>
+          </div>
         </div>
       </div>
     </div>
@@ -507,10 +505,12 @@ export default function App() {
   function clearChat(all = false) {
     if (all) {
       for (const item of chats) if (item.requestId) void api.chat.abort(item.requestId);
+      void api.chat.forget?.(undefined, true);
       const empty = newSession();
       setChats([empty]);
       activateChat(empty.id);
     } else if (!chatBusy) {
+      void api.chat.forget?.(chat.id);
       updateChat(chat.id, () => newSession([], chat.id));
     }
   }
@@ -779,7 +779,7 @@ export default function App() {
       try {
         const [info, saved] = await Promise.all([api.appInfo(), api.auth.session()]);
         setAppInfo(info);
-        if (saved.hasToken) {
+        if (saved.hasToken || saved.hasApiKey) {
           setSession(saved);
           setAccount(await api.account.summary().catch(() => null));
           await loadModels();
@@ -804,12 +804,37 @@ export default function App() {
     });
   }, []);
 
+  const followLatest = useRef(true);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+
   function scrollToLatest() {
+    const box = chatMessages.current;
+    if (box && followLatest.current) box.scrollTop = box.scrollHeight;
+  }
+
+  function jumpToLatest() {
+    followLatest.current = true;
+    setShowJumpToLatest(false);
     const box = chatMessages.current;
     if (box) box.scrollTop = box.scrollHeight;
   }
 
+  function onChatScroll() {
+    const box = chatMessages.current;
+    if (!box) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 96;
+    followLatest.current = nearBottom;
+    setShowJumpToLatest(!nearBottom);
+  }
+
   useLayoutEffect(scrollToLatest, [messages, chat.id, agentStage, chatError, showChat, chatFocus]);
+
+  useEffect(() => {
+    followLatest.current = true;
+    setShowJumpToLatest(false);
+    const box = chatMessages.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [chat.id]);
 
   useEffect(() => {
     if (!workspace?.root || !api.project) {
@@ -916,12 +941,12 @@ export default function App() {
   }, []);
 
   useEffect(() => api.auth.onChange((current: PublicSession) => {
-    setSession(current.hasToken ? current : null);
+    setSession(current.hasToken || current.hasApiKey ? current : null);
     if (!current.hasApiKey) {
       setModels([]);
       setSelectedModel("");
     }
-    if (!current.hasToken) {
+    if (!current.hasToken && !current.hasApiKey) {
       setShowKeySetup(false);
       setAccount(null);
     }
@@ -934,6 +959,15 @@ export default function App() {
     await loadModels();
     await restoreWorkspace();
     if (!result.session.hasApiKey) setShowKeySetup(true);
+  }
+
+  async function apiKeyLogin(apiKey: string) {
+    setAuthBusy(true); setAuthError("");
+    try {
+      await afterLogin(await api.auth.apiKeyLogin(apiKey));
+    } catch (err: any) {
+      setAuthError(String(err?.message || "API key login failed.").replace(/^Error invoking remote method '[^']+': (Error: )?/, ""));
+    } finally { setAuthBusy(false); }
   }
 
   async function accountLogin(username: string, password: string) {
@@ -1294,8 +1328,8 @@ export default function App() {
           (latestFailure ? "Last recorded tool failure: " + (latestFailure.toolOutput || latestFailure.content).slice(0, 1000) + ". " : "") +
           "Verify the current workspace state and continue with the remaining work." });
     }
-    const labels = newFiles.map(({ id, name, kind, detail, size }) => ({ id, name, kind, detail, size }));
-    const userMessage: ChatMessage = { id: "u_" + requestId, requestId, role: "user", content: prompt, attachments: labels };
+    const labels = newFiles.map(({ id, name, kind, detail, size, image }) => ({ id, name, kind, detail, size, ...(image ? { image } : {}) }));
+    const userMessage: ChatMessage = { id: "u_" + requestId, requestId, role: "user", content: prompt, attachments: labels, createdAt: Date.now() };
     const assistantMessage: ChatMessage = { id: requestId, requestId, role: "assistant", content: "", streaming: true };
     const target = chat.id;
     updateChat(target, (current) => ({
@@ -1305,7 +1339,7 @@ export default function App() {
     }));
     try {
       await api.chat.start({
-        requestId, resumeFrom: override?.resume && !newFiles.length ? chat.lastRequestId : undefined,
+        requestId, chatId: chat.id, resumeFrom: override?.resume && !newFiles.length ? chat.lastRequestId : undefined,
         model: selectedModel, messages: apiMessages, attachments, temperature, maxTokens: 4096, agent: mode !== "ask" && Boolean(workspace), mode, autoAllowPowerShell, autoApproveFileChanges, autoContinue });
     } catch (error: any) {
       updateChat(target, (current) => updateFromEvent(current, { requestId, type: "error", message: error?.message || "Chat could not start." }));
@@ -1678,7 +1712,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <LoginView onAccountLogin={accountLogin} busy={authBusy} error={authError} />;
+    return <LoginView onAccountLogin={accountLogin} onApiKeyLogin={apiKeyLogin} busy={authBusy} error={authError} />;
   }
 
   const activeFile = openFiles.find((file) => file.path === activePath) || null;
@@ -1686,50 +1720,13 @@ export default function App() {
   const workspaceEntryCount = roots.reduce((total, root) => total + (dirCache[root.path] || []).length, 0);
   const workspaceEmpty = Boolean(workspace) && workspaceEntryCount === 0;
 
-  const renderApprovalMessage = (message: ChatMessage) => (
-    <div key={message.id} className={"approval-card " + (message.approvalStatus || "pending")}>
-      <div className="approval-card-head">
-        <span className={"approval-icon " + (message.approvalStatus || "pending")} />
-        <strong>{message.toolStep ? "Step " + message.toolStep + " · " : ""}{message.approvalTitle || "Approval required"}</strong>
-        <span className="approval-state">{message.approvalStatus === "pending" ? "waiting for you" : message.approvalStatus}</span>
-      </div>
-      {message.approvalDetail && <pre className="approval-detail">{message.approvalDetail}</pre>}
-      {message.approvalStatus === "pending" ? (
-        <div className="approval-actions">
-          <button type="button" className="primary-button" onClick={() => void respondApproval(message, true)}>Allow</button>
-          <button type="button" className="ghost-button" onClick={() => void respondApproval(message, false)}>Deny</button>
-        </div>
-      ) : (
-        <div className="approval-result">{message.approvalStatus === "allowed" ? "Allowed by you" : message.approvalStatus === "denied" ? "Denied by you" : "Approval closed"}</div>
-      )}
-    </div>
-  );
-
-  const renderChatMessages = () => {
-    const timeline = messages.filter((message) => !message.streaming || message.role !== "assistant");
-    const streaming = messages.find((message) => message.streaming && message.role === "assistant");
-    if (streaming?.content) timeline.push(streaming);
-    const hidden = Math.max(0, timeline.length - 80);
-    const visible = showOlderMessages ? timeline : timeline.slice(-80);
-    const items = visible.map((message) => {
-      if (message.role === "tool") return <ToolStep key={message.id} message={message} />;
-      if (message.role === "approval") return renderApprovalMessage(message);
-      return (
-        <article key={message.id} className={"chat-message " + message.role + (message.error ? " error" : "") + (message.final ? " final" : "")}>
-          <div className="chat-message-role">{message.role === "user" ? "You" : message.role === "progress" ? "Progress" : message.final ? "Answer" : "Assistant"}</div>
-          {message.role === "user" ? <div className="chat-message-content">{message.content}</div> : <MarkdownView content={message.content} />}
-          {Boolean(message.attachments?.length) && <ul className="sent-attachments" aria-label="Sent attachments">
-            {message.attachments?.map((item) => <li key={item.id} title={item.detail}>{item.name}</li>)}
-          </ul>}
-          {message.usage && <small className="chat-usage">{message.usage.prompt_tokens ?? 0} input tokens / {message.usage.completion_tokens ?? 0} output tokens</small>}
-        </article>
-      );
-    });
-    if (hidden > 0 && !showOlderMessages) {
-      return [<button key="show-older" type="button" className="ghost-button small older-messages" onClick={() => setShowOlderMessages(true)}>Show {hidden} older timeline items</button>, ...items];
-    }
-    return items;
-  };
+  function openChatFile(filePath: string) {
+    const absolute = /^[A-Za-z]:[\\/]/.test(filePath) || filePath.startsWith("/") || filePath.startsWith("\\\\");
+    const root = workspace?.root || "";
+    const target = absolute || !root ? filePath : root.replace(/[\\/]+$/, "") + "\\" + filePath.replace(/^[\\/]+/, "");
+    if (chatFocus) setChatFocus(false);
+    void openFile(target);
+  }
 
   return (
     <div className={"app-shell" + (zenMode ? " zen" : "") + (!showChat ? " chat-hidden" : "") + (chatFocus ? " chat-focus" : "")}
@@ -2035,7 +2032,8 @@ export default function App() {
               <button type="button" className="ghost-button small" onClick={() => void openFolder()}>Choose Folder</button>
             </div>
           )}
-          <div className="chat-messages" ref={chatMessages}>
+          <div className="chat-scroll-area">
+          <div className="chat-messages" ref={chatMessages} onScroll={onChatScroll}>
             <div className="chat-thread" ref={chatThread}>
             {messages.length === 0 && (
               <div className="chat-empty">
@@ -2051,10 +2049,15 @@ export default function App() {
                 </div>
               </div>
             )}
-              {renderChatMessages()}
+              <ChatTimeline messages={messages} showOlder={showOlderMessages} onShowOlder={() => setShowOlderMessages(true)}
+                onOpenFile={openChatFile} onRespond={(message, allow) => void respondApproval(message, allow)}
+                busy={chatBusy} stage={agentStage} />
             </div>
           </div>
+          {showJumpToLatest && <button type="button" className="jump-latest" onClick={jumpToLatest} aria-label="Scroll to latest message" title="Scroll to latest message">↓</button>}
+          </div>
           {chatError && <div className="form-error chat-error" role="alert">{chatError}</div>}
+          <ChangesReview messages={messages} busy={chatBusy} onOpenFile={openChatFile} onStop={() => void abortChat()} />
           <form className="chat-composer" onSubmit={(event) => void sendMessage(event)}>
             <input type="file" multiple hidden ref={filesInput} onChange={(event) => {
               void attachFiles(Array.from(event.currentTarget.files || []));
@@ -2071,7 +2074,7 @@ export default function App() {
             {chat.pendingAttachments > 0 && <div className="attachment-status" role="status">Reading attachments…</div>}
             {chat.attachmentError && <div className="attachment-status form-error" role="alert">{chat.attachmentError}</div>}
             <textarea value={chatInput} onChange={(event) => setChatInput(event.target.value)}
-              placeholder={session.hasApiKey ? "Ask Bf16Tech, paste an image or drop a file…" : "Add an API key to start chatting…"}
+              placeholder={session.hasApiKey ? (messages.length ? "Ask for follow-up changes…" : "Ask Bf16Tech, paste an image or drop a file…") : "Add an API key to start chatting…"}
               rows={4} aria-label="Message" onPaste={(event) => {
                 const files = Array.from(event.clipboardData.files);
                 if (!files.length) return;
@@ -2096,7 +2099,9 @@ export default function App() {
               <label className="check" title="Automatically continue Agent mode if the task is not marked complete"><input type="checkbox" checked={autoContinue} onChange={(event) => setAutoContinue(event.target.checked)} />Auto-continue</label>
               <label className="check"><input type="checkbox" checked={includeFile} onChange={(event) => setIncludeFile(event.target.checked)} disabled={!activeFile} />Current file</label>
               <label className="temp-control">Temp <input type="number" min={0} max={2} step={0.1} value={temperature} onChange={(event) => setTemperature(Number(event.target.value))} /></label>
-              <button type="submit" className="primary-button" disabled={chatBusy || Boolean(chat.pendingAttachments) || (!chatInput.trim() && !chat.attachments.length)}>{chatBusy ? "Working..." : "Send"}</button>
+              {chatBusy
+                ? <button type="button" className="send-button stop" onClick={() => void abortChat()} aria-label="Stop" title="Stop">■</button>
+                : <button type="submit" className="send-button" disabled={Boolean(chat.pendingAttachments) || (!chatInput.trim() && !chat.attachments.length)} aria-label="Send" title="Send">↑</button>}
             </div>
           </form>
         </aside>
@@ -2136,8 +2141,8 @@ export default function App() {
           onClose={() => setShowKeySetup(false)}
           onDone={async () => {
             const latest = await api.auth.session();
-            setSession(latest.hasToken ? latest : null);
-            if (!latest.hasToken) {
+            setSession(latest.hasToken || latest.hasApiKey ? latest : null);
+            if (!latest.hasToken && !latest.hasApiKey) {
               setShowKeySetup(false);
               return;
             }

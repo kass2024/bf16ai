@@ -65,6 +65,7 @@ export type AttachmentLabel = {
   kind: string;
   detail: string;
   size: number;
+  image?: string;
 };
 
 export type ChatAttachment = AttachmentLabel & { text?: string; image?: string };
@@ -75,6 +76,9 @@ export type ChatMessage = {
   requestId?: string;
   attachments?: AttachmentLabel[];
   final?: boolean;
+  kind?: "thought" | "duration";
+  createdAt?: number;
+  durationMs?: number;
   approvalId?: string;
   approvalTitle?: string;
   approvalDetail?: string;

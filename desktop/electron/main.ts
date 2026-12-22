@@ -1,5 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell } from "electron";
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -9,6 +10,7 @@ import {
   availableTiers, ChatFailure, checkpointContext, classifyChatFailure, compactAgentContext,
   createModelRedactor, gatewayFailure, tierModels, toolCallId, type ModelTier,
 } from "./chatRuntime";
+import { canReuseConversation, continueConversation, projectIdentity, type ConversationMemory } from "./conversationMemory";
 import { runProcess } from "./processRunner";
 import { attachmentMessage, validateAttachments, visionCapable } from "./attachmentContext";
 import { windowsOcr } from "./windowsOcr";
@@ -48,6 +50,8 @@ type Session = {
   username?: string;
   email?: string;
   selectedKeyId?: number;
+  apiKey?: string;
+  directKey?: boolean;
   workspace?: string;
   workspaces?: WorkspaceRoot[];
   refreshToken?: string;
@@ -62,7 +66,7 @@ type TerminalRecord =
 let session: Session = {};
 let accountOperation = 0;
 let keyOperation = 0;
-type AccountKey = { owner: Session; id: number; value: string };
+type AccountKey = { owner: Session; id: number; value: string; direct?: boolean };
 let connectedKey: AccountKey | undefined;
 const refreshes = new WeakMap<Session, Promise<boolean>>();
 const UNKNOWN_KEY = "Unknown API key. Choose a key created in your signed-in Bf16Tech account.";
@@ -79,6 +83,64 @@ const resumePoints = new Map<string, {
   messages: any[]; baseLength: number; steps: number;
 }>();
 app.on("before-quit", () => projects.stopAll());
+
+const conversationMemory = new Map<string, ConversationMemory>();
+let conversationMemoryLoaded = false;
+
+function conversationMemoryFile() {
+  return path.join(app.getPath("userData"), "conversation-memory.bin");
+}
+
+function loadConversationMemory() {
+  if (conversationMemoryLoaded) return;
+  conversationMemoryLoaded = true;
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return;
+    const file = conversationMemoryFile();
+    if (!fs.existsSync(file)) return;
+    const saved = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
+    if (!Array.isArray(saved)) return;
+    for (const item of saved) {
+      if (item && typeof item.chatId === "string" && typeof item.project === "string" && Array.isArray(item.messages)) {
+        conversationMemory.set(JSON.stringify([item.chatId, item.project]), item);
+      }
+    }
+  } catch (error: any) {
+    logEvent("warn", "conversation memory could not be loaded", error?.message || String(error));
+  }
+}
+
+function saveConversationMemory() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return;
+    const entries = [...conversationMemory.values()]
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+      .slice(0, 24);
+    const file = conversationMemoryFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, safeStorage.encryptString(JSON.stringify(entries)), { mode: 0o600 });
+  } catch (error: any) {
+    logEvent("warn", "conversation memory could not be saved", error?.message || String(error));
+  }
+}
+
+const conversationClearEpoch = new Map<string, number>();
+let conversationClearAllEpoch = 0;
+
+function clearConversationMemory(chatId?: string) {
+  if (chatId) {
+    for (const [key, item] of conversationMemory) {
+      if (item.chatId === chatId) conversationMemory.delete(key);
+    }
+    conversationClearEpoch.set(chatId, (conversationClearEpoch.get(chatId) || 0) + 1);
+  } else {
+    conversationMemory.clear();
+    conversationClearAllEpoch += 1;
+  }
+  saveConversationMemory();
+}
+
+const keyVerificationCache = new Map<string, number>();
 
 function sendProject(sender: Electron.WebContents, root: string, status: ProjectRun, output?: string) {
   if (!sender.isDestroyed()) sender.send("project:event", { root, status, output });
@@ -153,12 +215,19 @@ function loadSession() {
       try { parsed = JSON.parse(safeStorage.decryptString(raw)); } catch { /* workspace-only fallback below */ }
     }
     if (parsed && typeof parsed === "object") {
-      const { apiKey: _legacyKey, ...saved } = parsed;
-      session = saved;
+      session = parsed;
+      const savedDirectKey = typeof parsed.apiKey === "string" && parsed.apiKey.trim() ? parsed.apiKey.trim() : "";
       if (!session.token || !validId(session.userId)) {
-        session = { workspace: saved.workspace, workspaces: saved.workspaces };
-      } else if (!validId(session.selectedKeyId)) {
-        delete session.selectedKeyId;
+        session = savedDirectKey
+          ? { workspace: parsed.workspace, workspaces: parsed.workspaces, apiKey: savedDirectKey, directKey: true, username: parsed.username || "API key customer" }
+          : { workspace: parsed.workspace, workspaces: parsed.workspaces };
+      } else {
+        if (!validId(session.selectedKeyId)) delete session.selectedKeyId;
+        if (savedDirectKey && parsed.directKey) session.apiKey = savedDirectKey;
+        else {
+          delete session.apiKey;
+          delete session.directKey;
+        }
       }
     } else {
       const saved = JSON.parse(raw.toString("utf8"));
@@ -213,7 +282,14 @@ function validId(id: unknown): id is number {
   return typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 }
 
+function directKeyId(value: string) {
+  return parseInt(createHash("sha256").update(value).digest("hex").slice(0, 12), 16);
+}
+
 function currentKey(owner = session) {
+  if (owner === session && owner.directKey && owner.apiKey) {
+    return { owner, id: directKeyId(owner.apiKey), value: owner.apiKey, direct: true };
+  }
   return connectedKey?.owner === owner && owner === session && owner.token &&
     connectedKey.id === owner.selectedKeyId ? connectedKey : undefined;
 }
@@ -226,6 +302,7 @@ function publicSession() {
     userId: session.userId || null,
     hasToken: Boolean(session.token && validId(session.userId)),
     hasApiKey: Boolean(key),
+    directKey: Boolean(key?.direct),
     apiKeyMasked: maskKey(key?.value),
     workspace: workspaceRoot,
     workspaces: workspaceRoots,
@@ -242,6 +319,8 @@ function stopAccountActivity() {
   keyOperation++;
   for (const chat of chats.values()) chat.controller.abort();
   resumePoints.clear();
+  clearConversationMemory();
+  keyVerificationCache.clear();
   denyAllApprovals();
 }
 
@@ -271,6 +350,8 @@ function clearSelectedKey(owner: Session) {
   delete owner.selectedKeyId;
   connectedKey = undefined;
   resumePoints.clear();
+  clearConversationMemory();
+  keyVerificationCache.clear();
   saveSession();
   notifyAccountChange();
 }
@@ -305,6 +386,27 @@ async function readJson(response: Response, fallback = "Request failed.") {
     throw new Error(data.message || data.error?.message || fallback);
   }
   return data;
+}
+
+async function validateApiKey(apiKey: string) {
+  const modelsResponse = await fetch(API_BASE + "/v1/models", {
+    redirect: "error",
+    signal: AbortSignal.timeout(12_000),
+    headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+  });
+  const models = await readJson(modelsResponse, "The API key was rejected.");
+  let usage: any = null;
+  try {
+    const usageResponse = await fetch(API_BASE + "/api/usage/token/", {
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+    });
+    if (usageResponse.ok) usage = ((await usageResponse.json()) as any).data;
+  } catch {
+    usage = null;
+  }
+  return { models: Array.isArray(models?.data) ? models.data : [], usage };
 }
 
 async function publicCatalog(signal: AbortSignal = AbortSignal.timeout(12_000)) {
@@ -426,6 +528,35 @@ async function accountSummary(owner = session) {
       hasApiKey: Boolean(currentKey(owner)), apiKeyMasked: maskKey(currentKey(owner)?.value),
     };
   }
+  if (owner.directKey && owner.apiKey) {
+    try {
+      const response = await fetch(API_BASE + "/api/usage/token/", {
+        redirect: "error",
+        signal: AbortSignal.timeout(12_000),
+        headers: { Authorization: "Bearer " + owner.apiKey, Accept: "application/json" },
+      });
+      const payload: any = await response.json();
+      const data = payload?.data || {};
+      const available = Number(data.user_quota?.total_available ?? 0);
+      return {
+        username: owner.username || data.name || "API key customer",
+        email: "",
+        balanceUsd: (available / 500000).toFixed(6),
+        quota: available,
+        keyRemainingQuota: Number(data.total_available ?? 0),
+        keyName: data.name || "",
+        modelLimitsEnabled: Boolean(data.model_limits_enabled),
+        hasApiKey: true,
+        apiKeyMasked: maskKey(owner.apiKey),
+      };
+    } catch {
+      // Return the saved key identity when usage details are unavailable.
+    }
+    return {
+      username: owner.username || "API key customer", email: "", balanceUsd: "0", quota: 0,
+      hasApiKey: true, apiKeyMasked: maskKey(owner.apiKey),
+    };
+  }
   return { username: "", email: "", balanceUsd: "0", quota: 0, hasApiKey: false, apiKeyMasked: "" };
 }
 
@@ -468,15 +599,23 @@ async function connectOwnedKey(owner: Session, id: unknown) {
   if (operation !== keyOperation) throw new Error("The key selection changed. Choose the key again.");
   if (data.id !== id || typeof data.key !== "string" || !/^sk-[A-Za-z0-9_-]+$/.test(data.key)) throw new Error(UNKNOWN_KEY);
   stopAccountActivity();
+  delete owner.apiKey;
+  delete owner.directKey;
   owner.selectedKeyId = id;
   connectedKey = { owner, id, value: data.key };
   saveSession();
   notifyAccountChange();
 }
 
-async function verifyConnectedKey(owner: Session, binding: AccountKey, signal?: AbortSignal) {
+async function verifyConnectedKey(owner: Session, binding: AccountKey, signal?: AbortSignal, allowCached = false) {
   if (currentKey(owner) !== binding) throw new ChatFailure("access", "Connect an API key from your Bf16Tech account.");
-  await confirmOwnedKey(owner, binding.id, signal);
+  const cacheKey = String(owner.userId) + ":" + binding.id;
+  const checkedAt = keyVerificationCache.get(cacheKey) || 0;
+  if (!(allowCached && Date.now() - checkedAt < 60_000)) {
+    if (binding.direct) await linkedModelIds(binding.value, signal);
+    else await confirmOwnedKey(owner, binding.id, signal);
+    keyVerificationCache.set(cacheKey, Date.now());
+  }
   if (currentKey(owner) !== binding) throw new ChatFailure("access", "The active account key changed.");
   signal?.throwIfAborted();
 }
@@ -995,7 +1134,15 @@ function registerIpc() {
   ipcMain.handle("auth:session", async (event) => {
     requireStudioFrame(event);
     const owner = session;
-    if (owner.token && validId(owner.userId)) {
+    if (owner.directKey && owner.apiKey) {
+      try {
+        await linkedModelIds(owner.apiKey);
+      } catch (error: any) {
+        if (error instanceof ChatFailure && error.status === 401) {
+          replaceAccount({ workspace: owner.workspace, workspaces: owner.workspaces });
+        }
+      }
+    } else if (owner.token && validId(owner.userId)) {
       try {
         if (owner.selectedKeyId && !currentKey(owner)) await connectOwnedKey(owner, owner.selectedKeyId);
         else await accountKeys(owner);
@@ -1043,6 +1190,43 @@ function registerIpc() {
     return { session: publicSession(), account };
   });
 
+  ipcMain.handle("auth:apiKeyLogin", async (event, payload: { apiKey: string }) => {
+    requireStudioFrame(event);
+    const apiKey = String(payload?.apiKey || "").trim();
+    if (!apiKey) throw new Error("Enter an API key.");
+    const operation = ++accountOperation;
+    const validation = await validateApiKey(apiKey);
+    if (operation !== accountOperation) throw new Error("The sign-in attempt was cancelled.");
+    replaceAccount({
+      workspace: session.workspace,
+      workspaces: session.workspaces,
+      apiKey,
+      directKey: true,
+      username: validation.usage?.name || "API key customer",
+    });
+    return { session: publicSession(), account: await accountSummary() };
+  });
+
+  ipcMain.handle("auth:setApiKey", async (event, payload: { apiKey: string }) => {
+    requireStudioFrame(event);
+    const apiKey = String(payload?.apiKey || "").trim();
+    if (!apiKey) throw new Error("Enter an API key.");
+    const owner = session;
+    const operation = ++keyOperation;
+    const validation = await validateApiKey(apiKey);
+    if (owner !== session || operation !== keyOperation) throw new Error("The key selection changed. Choose the key again.");
+    stopAccountActivity();
+    keyOperation++;
+    owner.apiKey = apiKey;
+    owner.directKey = true;
+    delete owner.selectedKeyId;
+    connectedKey = undefined;
+    if (!owner.username) owner.username = validation.usage?.name || "API key customer";
+    saveSession();
+    notifyAccountChange();
+    return { session: publicSession(), account: await accountSummary() };
+  });
+
   ipcMain.handle("auth:logout", async (event) => {
     requireStudioFrame(event);
     accountOperation++;
@@ -1069,6 +1253,7 @@ function registerIpc() {
   ipcMain.handle("keys:list", async (event) => {
     requireStudioFrame(event);
     const owner = session;
+    if (!(owner.token && validId(owner.userId))) return [];
     const keys = await accountKeys(owner);
     return keys.map((item: any) => ({
       id: item.id, name: item.name, status: item.status, unlimited_quota: item.unlimited_quota,
@@ -1125,10 +1310,9 @@ function registerIpc() {
       (text) => sendProject(event.sender, root, projects.status(root), text));
   });
 
-  ipcMain.handle("chat:start", async (event, payload: { requestId: string; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
+  ipcMain.handle("chat:start", async (event, payload: { requestId: string; chatId?: string; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
     requireStudioFrame(event);
     const owner = session;
-    requireAccount(owner);
     const binding = currentKey(owner);
     if (!binding) throw new Error("Connect an API key from your Bf16Tech account before starting chat.");
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(payload.requestId)) throw new Error("Invalid chat request ID.");
@@ -1142,7 +1326,7 @@ function registerIpc() {
     if (payload.agent) workspaceChats.add(payload.requestId);
     const key = binding.value;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45 * 60_000)]);
     chats.set(payload.requestId, { controller, senderId: event.sender.id });
     const sender = event.sender;
     const send = (data: any) => {
@@ -1155,20 +1339,35 @@ function registerIpc() {
     void (async () => {
       const root = workspaceRoot;
       const mode = payload.mode === "plan" ? "plan" : payload.mode === "agent" ? "agent" : payload.agent ? "agent" : "ask";
+      loadConversationMemory();
+      const chatId = typeof payload.chatId === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(payload.chatId) ? payload.chatId : "";
+      const project = projectIdentity(workspaceRoots.length ? workspaceRoots.map((item) => item.path) : root ? [root] : []);
       const candidate = payload.resumeFrom ? resumePoints.get(payload.resumeFrom) : undefined;
       const checkpoint = candidate?.senderId === sender.id && candidate.root === root &&
         candidate.mode === mode && candidate.tier === payload.model ? candidate : undefined;
-      const conversation = checkpoint ? [...checkpoint.messages] : (Array.isArray(payload.messages) ? payload.messages : [])
+      const incoming = (Array.isArray(payload.messages) ? payload.messages : [])
         .filter((message: any) => {
           if (!message || typeof message !== "object") return false;
           if (message.role === "tool") return typeof message.tool_call_id === "string" && message.tool_call_id.length > 0;
           return ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string";
         })
         .map((message: any) => ({ ...message, content: message.content }));
+      const remembered = chatId ? conversationMemory.get(JSON.stringify([chatId, project])) : undefined;
+      const reusable = !checkpoint && canReuseConversation(remembered, {
+        chatId, project, tier: payload.model, userId: owner.userId ?? null, keyId: binding.id,
+      }) ? remembered : undefined;
+      const conversation: any[] = checkpoint ? [...checkpoint.messages]
+        : reusable ? continueConversation(
+          checkpointContext(reusable.messages, reusable.baseLength),
+          incoming,
+          "This message continues the same chat in the same project. Use the preceding requests, file changes, command results and decisions so the work stays consistent. Check the current files before editing, and do not repeat completed changes unless this request asks for it.",
+        )
+        : incoming;
       if (checkpoint) {
         conversation.push({ role: "user", content: "Continue the original task. The preceding tool outputs describe completed actions. Do not repeat changes just because a request was interrupted. Verify the current state and finish any remaining authorized work." });
         if (payload.resumeFrom) resumePoints.delete(payload.resumeFrom);
       }
+      const continued = Boolean(checkpoint || reusable);
       const modeTools = mode === "plan"
         ? AGENT_TOOLS.filter((tool) => READ_ONLY_AGENT_TOOLS.has(tool.function.name))
         : AGENT_TOOLS;
@@ -1183,14 +1382,34 @@ function registerIpc() {
       let autoContinues = 0;
       let toolStep = checkpoint?.steps || 0;
       let lastContinuedAt = toolStep;
-      let baseMessages = checkpoint?.baseLength || conversation.length;
+      let baseMessages = checkpoint?.baseLength || reusable?.baseLength || conversation.length;
       let model = "";
       let round = 0;
       let sessionAccepted = false;
       let lastToolFailed = false;
 
+      const memoryEpoch = conversationClearEpoch.get(chatId) || 0;
+      const memoryAllEpoch = conversationClearAllEpoch;
+
+      function rememberProjectConversation() {
+        if (!chatId || !model || !conversation.length || currentKey(owner) !== binding) return;
+        if (memoryEpoch !== (conversationClearEpoch.get(chatId) || 0) || memoryAllEpoch !== conversationClearAllEpoch) return;
+        const memoryKey = JSON.stringify([chatId, project]);
+        conversationMemory.delete(memoryKey);
+        conversationMemory.set(memoryKey, {
+          chatId, project, mode, tier: payload.model, model,
+          userId: owner.userId ?? null, keyId: binding?.id ?? null,
+          messages: checkpointContext(conversation, baseMessages).map((message: any) => ({ ...message })),
+          baseLength: baseMessages,
+          updatedAt: Date.now(),
+        });
+        while (conversationMemory.size > 24) conversationMemory.delete(conversationMemory.keys().next().value!);
+        saveConversationMemory();
+      }
+
       function remember() {
         if (!model || !conversation.length || currentKey(owner) !== binding) return;
+        rememberProjectConversation();
         resumePoints.delete(payload.requestId);
         resumePoints.set(payload.requestId, {
           senderId: sender.id, root, mode, tier: payload.model, model,
@@ -1207,6 +1426,7 @@ function registerIpc() {
         const visualModel = hasImages ? choices.find((id) => visionCapable(catalog.find((entry: any) => entry.model === id))) : undefined;
         model = checkpoint && choices.includes(checkpoint.model) ? checkpoint.model : visualModel || choices[0];
         if (!model) throw new ChatFailure("access", "This access mode is unavailable for the active API key.");
+        if (!hasImages && reusable && choices.includes(reusable.model)) model = reusable.model;
         if (checkpoint && model !== checkpoint.model) {
           throw new ChatFailure("access", "The active key no longer has access to this chat's route. Start a new chat or restore its access.");
         }
@@ -1217,18 +1437,18 @@ function registerIpc() {
           message.content = await attachmentMessage(message.content, attachments, Boolean(visualModel), (image) => windowsOcr(image, signal));
           signal.throwIfAborted();
         }
-        if (!checkpoint) baseMessages = conversation.length;
+        if (!continued) baseMessages = conversation.length;
         const privateNames = [...allowed, ...catalog.flatMap((item: any) => [item.model, item.display_name].filter((name) => typeof name === "string"))];
         const redact = createModelRedactor(privateNames);
         const seenToolIds = new Set<string>(conversation.flatMap((message: any) => message.tool_calls?.map((call: any) => call.id) || []));
         for (let step = 0; step < maxRounds; step++) {
           signal.throwIfAborted();
           round = step + 1;
-          if (step > 0) await verifyConnectedKey(owner, binding, signal);
+          if (step > 0) await verifyConnectedKey(owner, binding, signal, true);
           if (currentKey(owner) !== binding) throw new ChatFailure("access", "The active account key changed.");
           compactAgentContext(conversation, baseMessages);
           send({ type: "stage", message: step ? "Reviewing results - round " + (step + 1) : "Waiting for the service..." });
-          const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
+          const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]);
           const body: Record<string, any> = {
             model,
             messages: conversation,
@@ -1267,6 +1487,7 @@ function registerIpc() {
           const pendingTools: Record<number, { id: string; name: string; arguments: string }> = {};
           let nextToolIndex = 0;
           let lastTextAt = 0;
+          let lastReasoningAt = 0;
           let finished = false;
           let receivedDone = false;
           try {
@@ -1305,7 +1526,13 @@ function registerIpc() {
                     send({ type: "text", content: redact(content, false) });
                   }
                 }
-                if (typeof delta.reasoning_content === "string" && reasoning.length < 120_000) reasoning += delta.reasoning_content;
+                if (typeof delta.reasoning_content === "string" && reasoning.length < 120_000) {
+                  reasoning += delta.reasoning_content;
+                  if (Date.now() - lastReasoningAt >= 250) {
+                    lastReasoningAt = Date.now();
+                    send({ type: "reasoning", content: redact(reasoning.slice(-12_000), false), step });
+                  }
+                }
                 if (Array.isArray(delta.tool_calls)) {
                   for (const call of delta.tool_calls) {
                     let index: number;
@@ -1334,6 +1561,7 @@ function registerIpc() {
             reader.releaseLock();
           }
           send({ type: "text", content: redact(content) });
+          if (reasoning) send({ type: "reasoning", content: redact(reasoning.slice(-12_000)), step });
           if (!receivedDone && !finishReason) throw new ChatFailure("stream", "The chat service disconnected before completing the response.");
           const toolCalls = Object.keys(pendingTools)
             .sort((left, right) => Number(left) - Number(right))
@@ -1361,6 +1589,29 @@ function registerIpc() {
               tool_calls: toolCalls.map((call) => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })),
             });
             let reused = 0;
+            const prefetched = new Map<string, Promise<{ output: string; ok: boolean; durationMs: number }>>();
+            if (toolCalls.length > 1 && toolCalls.every((call) => READ_ONLY_AGENT_TOOLS.has(call.name))) {
+              for (const call of toolCalls) {
+                const signature = call.name + "|" + call.arguments;
+                if (readCache.has(signature) || prefetched.has(signature)) continue;
+                if ((failedSignatures.get(signature) || 0) >= 2) continue;
+                let parsed: any;
+                try { parsed = JSON.parse(call.arguments || "{}"); } catch { continue; }
+                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+                const startedAt = Date.now();
+                prefetched.set(signature, executeAgentTool(call.name, parsed, {
+                  requestId: payload.requestId, step: toolStep + 1, toolName: call.name, sender, signal, redact,
+                  autoAllowPowerShell: false, autoApproveFileChanges: false,
+                  onOutput: () => undefined,
+                }).then((result) => ({
+                  output: JSON.stringify(result),
+                  ok: !(result && typeof result === "object" && (("ok" in result && result.ok === false) || "error" in result)),
+                  durationMs: Date.now() - startedAt,
+                })).catch((error: any) => {
+                  return { output: JSON.stringify({ error: error?.message || "Tool failed." }), ok: false, durationMs: Date.now() - startedAt };
+                }));
+              }
+            }
             for (const call of toolCalls) {
               signal.throwIfAborted();
               const signature = call.name + "|" + call.arguments;
@@ -1379,6 +1630,23 @@ function registerIpc() {
               }
               if (!READ_ONLY_AGENT_TOOLS.has(call.name)) readCache.clear();
               try {
+                const ready = prefetched.get(signature);
+                if (ready) {
+                  const result = await ready;
+                  signal.throwIfAborted();
+                  output = result.output;
+                  ok = result.ok;
+                  lastToolFailed = !ok;
+                  consecutiveToolFailures = ok ? 0 : consecutiveToolFailures + 1;
+                  if (!ok) failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
+                  else if (readCache.size < 48) readCache.set(signature, output);
+                  send({ type: "tool_result", name: call.name, ok, output: redact(output).slice(0, 48_000), durationMs: result.durationMs, tool_call_id: call.id });
+                  const excerpt = output.length > 18_000
+                    ? JSON.stringify({ truncated: true, preview: output.slice(0, 17_000) }) : output;
+                  conversation.push({ role: "tool", tool_call_id: call.id, content: excerpt });
+                  signal.throwIfAborted();
+                  continue;
+                }
                 if (mode === "plan" && !READ_ONLY_AGENT_TOOLS.has(call.name)) {
                   throw new Error("Plan mode is read-only. Use read-only tools and present a plan for approval.");
                 }
@@ -1432,6 +1700,7 @@ function registerIpc() {
               conversation.push({ role: "tool", tool_call_id: call.id, content: excerpt });
               signal.throwIfAborted();
             }
+            rememberProjectConversation();
             repeatedRounds = reused === toolCalls.length ? repeatedRounds + 1 : 0;
             if (repeatedRounds >= 3 || consecutiveToolFailures >= 6) {
               send({ type: "note", content: consecutiveToolFailures >= 6
@@ -1454,7 +1723,9 @@ function registerIpc() {
             continue;
           }
           if (!content.trim()) throw new ChatFailure("stream", "The chat service returned no final answer.");
+          conversation.push({ role: "assistant", content });
           if (incomplete || finishReason === "length") remember();
+          else rememberProjectConversation();
           send({ type: "done", usage, finishReason: incomplete ? "incomplete" : finishReason, steps: step + 1 });
           return;
         }
@@ -1496,6 +1767,13 @@ function registerIpc() {
     const entry = chats.get(payload.requestId);
     if (entry) entry.controller.abort();
     return { aborted: Boolean(entry) };
+  });
+
+  ipcMain.handle("chat:forget", (event, payload: { chatId?: string; all?: boolean }) => {
+    requireStudioFrame(event);
+    if (payload?.all) clearConversationMemory();
+    else if (typeof payload?.chatId === "string") clearConversationMemory(payload.chatId);
+    return { cleared: true };
   });
 
   ipcMain.handle("chat:approval", (_event, payload: { approvalId: string; allow: boolean }) => {

@@ -103,13 +103,36 @@ export function checkpointContext(messages: ContextMessage[], baseLength: number
   return done.length ? [...head, { ...item, tool_calls: done }, ...end.slice(lastAssistant + 1)] : head;
 }
 
+const EARLIER_ACTIVITY = "Earlier activity in this project, retained after older tool output was shortened:\n";
+
 export function compactAgentContext(messages: ContextMessage[], baseLength: number, budget = 1_380_000) {
   // Remove complete old rounds, including their tool replies. Preserve the
   // original request and at least the newest batch of completed operations.
+  // Keep a short record of removed actions so later rounds retain the project logic.
+  const removed: string[] = [];
   while (messages.length > 175 || Buffer.byteLength(JSON.stringify(messages)) > budget) {
     const nextRound = messages.findIndex((message, index) => index > baseLength && message.role === "assistant");
     if (nextRound < 0) break;
+    for (const message of messages.slice(baseLength, nextRound)) {
+      if (message.role === "system" && typeof message.content === "string" && message.content.startsWith(EARLIER_ACTIVITY)) {
+        removed.push(...message.content.slice(EARLIER_ACTIVITY.length).split("\n").filter(Boolean));
+      }
+      if ((message.role === "user" || (message.role === "assistant" && !message.tool_calls?.length)) && typeof message.content === "string" && message.content.trim()) {
+        removed.push("- " + message.role + ": " + message.content.replace(/\s+/g, " ").slice(0, 240));
+      }
+      for (const call of message.tool_calls || []) {
+        let target = "";
+        try {
+          const args = JSON.parse(call.function?.arguments || "{}");
+          target = String(args.path || args.to || args.from || args.command || args.query || "").replace(/\s+/g, " ").slice(0, 120);
+        } catch { /* keep the tool name */ }
+        removed.push("- " + (call.function?.name || "action") + (target ? " " + target : ""));
+      }
+    }
     messages.splice(baseLength, nextRound - baseLength);
+  }
+  if (removed.length) {
+    messages.splice(baseLength, 0, { role: "system", content: EARLIER_ACTIVITY + removed.slice(-40).join("\n") });
   }
   if (Buffer.byteLength(JSON.stringify(messages)) <= budget) return;
   for (let index = baseLength; index < messages.length; index++) {

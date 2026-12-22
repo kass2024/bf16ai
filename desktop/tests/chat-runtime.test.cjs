@@ -75,9 +75,46 @@ test("long agent runs drop whole old tool rounds without losing the user's conte
   compactAgentContext(messages, 2);
   assert(messages.length <= 180);
   assert.deepEqual(messages.slice(0, 2), [{ role: "system" }, { role: "user" }]);
-  for (let index = 2; index < messages.length; index += 2) {
+  assert.equal(messages[2].role, "system");
+  assert.match(messages[2].content, /Earlier activity in this project/);
+  for (let index = 3; index < messages.length; index += 2) {
     assert.equal(messages[index].tool_calls[0].id, messages[index + 1].tool_call_id);
   }
+});
+
+test("follow-up messages keep tool activity from the same chat and project", () => {
+  const { canReuseConversation, continueConversation, projectIdentity } = require("../dist-electron/conversationMemory");
+  const saved = {
+    chatId: "chat-1",
+    project: projectIdentity(["C:\\Projects\\Shop"]),
+    mode: "agent",
+    tier: "standard",
+    model: "route",
+    userId: 7,
+    keyId: 3,
+    baseLength: 2,
+    updatedAt: 1,
+    messages: [
+      { role: "system", content: "old instructions" },
+      { role: "user", content: "Add checkout" },
+      { role: "assistant", content: null, tool_calls: [{ id: "edit", type: "function", function: { name: "write_file", arguments: "{\"path\":\"checkout.ts\"}" } }] },
+      { role: "tool", tool_call_id: "edit", content: "{\"ok\":true}" },
+      { role: "assistant", content: "Checkout was added." },
+    ],
+  };
+  assert.equal(canReuseConversation(saved, { chatId: "chat-1", project: projectIdentity(["c:\\projects\\shop\\"]), tier: "standard", userId: 7, keyId: 3 }), true);
+  assert.equal(canReuseConversation(saved, { chatId: "chat-2", project: saved.project, tier: "standard", userId: 7, keyId: 3 }), false);
+  assert.equal(canReuseConversation(saved, { chatId: "chat-1", project: projectIdentity(["C:\\Projects\\Other"]), tier: "standard", userId: 7, keyId: 3 }), false);
+  const next = continueConversation(saved.messages, [
+    { role: "system", content: "current instructions" },
+    { role: "user", content: "Add checkout" },
+    { role: "assistant", content: "Checkout was added." },
+    { role: "user", content: "Now validate the total" },
+  ], "Continue the same project.");
+  assert.equal(next[0].content, "current instructions");
+  assert(next.some((message) => message.tool_call_id === "edit"));
+  assert.match(next.at(-1).content, /Now validate the total/);
+  assert.match(next.at(-1).content, /Continue the same project/);
 });
 
 test("gateway diagnostics separate an accepted key from a later service failure", () => {
