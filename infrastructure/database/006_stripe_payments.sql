@@ -9,11 +9,11 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payment_order_currency_check') THEN
         ALTER TABLE flashops.payment_order
-            ADD CONSTRAINT payment_order_currency_check CHECK (currency IN ('KES', 'USD'));
+            ADD CONSTRAINT payment_order_currency_check CHECK (currency IN ('KES', 'USD', 'RWF'));
     END IF;
     ALTER TABLE flashops.payment_order DROP CONSTRAINT IF EXISTS payment_order_method_check;
     ALTER TABLE flashops.payment_order
-        ADD CONSTRAINT payment_order_method_check CHECK (method IN ('simulated', 'daraja', 'manual', 'stripe'));
+        ADD CONSTRAINT payment_order_method_check CHECK (method IN ('simulated', 'daraja', 'manual', 'stripe', 'momo'));
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payment_order_stripe_session_key') THEN
         ALTER TABLE flashops.payment_order
             ADD CONSTRAINT payment_order_stripe_session_key UNIQUE (stripe_session_id);
