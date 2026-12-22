@@ -11,7 +11,14 @@ install -d -m 0700 "$backup"
 cp -an /etc/nginx/nginx.conf "$backup/nginx.conf.vendor"
 install -d -m 0755 /var/www/flashapi/flash-assets /var/www/flashapi-acme/.well-known/acme-challenge /etc/nginx/flashapi
 install -m 0644 frontend/*.html /var/www/flashapi/
-install -m 0644 frontend/flash-assets/* /var/www/flashapi/flash-assets/
+install -m 0644 frontend/favicon.svg /var/www/flashapi/
+find frontend/flash-assets -maxdepth 1 -type f -exec install -m 0644 {} /var/www/flashapi/flash-assets/ \;
+for asset_dir in frontend/flash-assets/*/; do
+    [[ -d "$asset_dir" ]] || continue
+    name=$(basename "$asset_dir")
+    install -d -m 0755 "/var/www/flashapi/flash-assets/$name"
+    install -m 0644 "$asset_dir"* "/var/www/flashapi/flash-assets/$name/"
+done
 install -m 0644 infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
 find /etc/nginx/flashapi -maxdepth 1 -type f -name '*-callback.conf' -delete
 install -m 0644 infrastructure/nginx/{security,application,operations-private}.conf /etc/nginx/flashapi/
