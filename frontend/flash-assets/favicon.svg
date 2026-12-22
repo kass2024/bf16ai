@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bf16Tech">
+  <rect width="64" height="64" rx="15" fill="#ffd440"/>
+  <rect x="3" y="3" width="58" height="58" rx="12" fill="none" stroke="#141111" stroke-width="6"/>
+  <text x="32" y="46" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-size="40" font-weight="900" fill="#141111">B</text>
+</svg>

@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="FlashAPI support: account, API keys, wallet, payments and model requests.">
-  <title>Support — FlashAPI</title>
+  <link rel="icon" type="image/svg+xml" href="/flash-assets/favicon.svg">
+  <meta name="description" content="Bf16Tech support: account, API keys, wallet, payments and model requests.">
+  <title>Support — Bf16Tech</title>
   <link rel="stylesheet" href="/flash-assets/style.css">
 </head>
 <body>
 <header class="site-header">
   <div class="wrap nav">
-    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <a class="brand" href="/" aria-label="Bf16Tech homepage"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
     <nav class="nav-links" aria-label="Main navigation">
       <a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/support">Support</a>
     </nav>
@@ -32,7 +33,7 @@
     <div class="faq">
       <article>
         <h3>How do I fund my wallet?</h3>
-        <p>Open the <a href="/flashapi/wallet">customer console</a>, choose <strong>Wallet &amp; payments</strong> and create a deposit order. In testing mode orders use simulated payment or Daraja sandbox; in commercial mode pay with M-Pesa and keep the receipt.</p>
+        <p>Open the <a href="/flashapi/wallet">customer console</a>, choose <strong>Credits &amp; Wallet</strong> and pick a USD credit package, then choose a payment method: pay by card securely through Stripe Checkout or pay with MTM MoMo. In testing mode you can also use a simulated order.</p>
       </article>
       <article>
         <h3>Where do I get an API key?</h3>
@@ -43,29 +44,29 @@
         <p>A 401 means the key is invalid, expired or revoked. A 402 means the wallet balance or key limit is exhausted. A 403 means the model is not allowed for that key. A 429 means you should retry with backoff.</p>
       </article>
       <article>
-        <h3>What is the difference between USD and KES amounts?</h3>
-        <p>Your wallet and usage are billed in USD per million tokens. Deposit orders are quoted in Kenyan shillings using the wallet exchange rate fixed when the order is created.</p>
+        <h3>How is my wallet billed?</h3>
+        <p>Your wallet and usage are billed in USD per million tokens. Credit packages and card charges are quoted in USD when you start checkout.</p>
       </article>
       <article>
         <h3>How do I report a missing payment credit?</h3>
-        <p>Email the M-Pesa receipt reference, the amount in KES and the payment time to <a href="mailto:info@bf16.tech">info@bf16.tech</a> before paying again. Keep your PIN and verification codes private.</p>
+        <p>Email the Stripe receipt or checkout reference, the amount in USD and the payment time to <a href="mailto:info@bf16.tech">info@bf16.tech</a> before paying again. Never send your card number or verification codes.</p>
       </article>
     </div>
   </section>
 
   <section class="panel-note">
     <h2>When you contact support</h2>
-    <p>Include the request ID, model, timestamp, key name and error code when the issue concerns an API request. Never send your full API key, password, M-Pesa PIN or verification codes.</p>
+    <p>Include the request ID, model, timestamp, key name and error code when the issue concerns an API request. Never send your full API key, password, card details or verification codes.</p>
   </section>
 </main>
 <footer class="foot">
   <div class="wrap foot-grid">
-    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p></div>
+    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a><p>Global OpenAI-compatible AI API gateway. Prepaid in USD, billed per token.</p></div>
     <div><h4>Product</h4><a href="/pricing">Models &amp; pricing</a><a href="/docs">API docs</a><a href="/status">Status</a></div>
     <div><h4>Account</h4><a href="/login">Sign in</a><a href="/register">Create account</a><a href="/flashapi/wallet">Customer console</a></div>
     <div><h4>Support</h4><a href="/support">Support</a></div>
   </div>
-  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+  <div class="wrap foot-bottom"><span>© 2026 Bf16Tech · bf16.tech</span></div>
 </footer>
 </body>
 </html>

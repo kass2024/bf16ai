@@ -72,6 +72,8 @@ The app uses `build/icon.ico` (yellow rounded square with the black Bf16Tech mar
 
 Drag the divider to resize the pane, or choose **Expand** for a full-height chat beside the explorer. **New agent** opens a separate conversation with its own draft and activity. Steps show command output and code previews with copy buttons. Studio bundles the editor and its workers for offline file editing.
 
+As the agent writes or edits files, Studio broadcasts the change and refreshes or opens the file live in Monaco (configurable under **Follow agent file edits live in the editor**). Long runs show live throttled command output, fold large code blocks behind a line limit, and keep the timeline responsive by rendering the newest items first.
+
 
 ### Images and attachments
 
@@ -82,6 +84,6 @@ Studio reads text and source files, PDF, DOCX, XLSX, PPTX, and OpenDocument file
 
 ### Run a local project
 
-Open the project root and choose **Run project** from the toolbar or Run menu. Studio recognizes Laravel and Vite, checks their default loopback ports, and opens the preview only after the local health checks pass. It can reuse verified services already running on localhost. **Stop project** shuts down only the processes started by Studio.
+Open the project root and choose **Run project** from the toolbar or Run menu (or let the agent call its `run_project` tool). Studio recognizes Laravel, Vite and plain static sites with `index.html`, checks loopback health, and only then opens the preview. Verified services already running on localhost can be reused. **Preview in Studio** opens an in-app preview window; **Open in browser** opens the same local URL in the system browser. Automatic preview opening can be toggled in Studio Settings. **Stop project** shuts down only the processes started by Studio.
 
 For a failed or interrupted chat, **Resume** reuses the tool results retained in the current Studio session. Individual tool cards preserve the command and exit details so an application error can be investigated independently of the chat connection.

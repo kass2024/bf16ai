@@ -69,7 +69,7 @@ def main():
     login_page = request("/flashapi/login", raw=True)
     assert b"Create account" in login_page and b"/flashapi/assets/login.js" in login_page
     wallet_page = request("/flashapi/wallet", raw=True)
-    assert b"Customer console" in wallet_page and b'data-view="keys"' in wallet_page
+    assert b"Developer Console" in wallet_page and b'data-view="keys"' in wallet_page
     admin_page = request("/flashapi/admin", raw=True)
     assert b"data-view=\"finance\"" in admin_page and b"Financial management" in admin_page
     credentials = json.loads(Path("/root/.flashapi-admin.json").read_text())
@@ -101,7 +101,8 @@ def main():
     catalog = request(OPS + "/catalog")
     listed = next((row for row in catalog["models"] if row["model"] == MODEL), None)
     assert listed and listed["input"] == "2" and listed["cached"] == "1" and listed["output"] == "4"
-    assert set(listed) == {"display_name", "model", "simulated", "input", "cached", "output"}
+    assert set(listed) == {"display_name", "model", "category", "simulated", "input", "cached", "output"}
+    assert listed["category"] == "simulated"
     assert "wholesale_input" not in listed and "secret" not in listed
     time.sleep(4)  # New API refreshes its routing cache asynchronously.
 
@@ -121,7 +122,7 @@ def main():
     request(OPS + "/finance", identity=user, expected=(403,))
     portal = request(OPS + "/portal", identity=user)
     assert portal["username"] == candidate["username"] and portal["balance"]["quota"] == 0
-    assert portal["balance"]["kes_per_usd"] and float(portal["balance"]["kes_per_usd"]) > 0
+    assert set(portal["balance"]) == {"quota", "usd"}
     assert any(row["model"] == MODEL for row in portal["catalog"])
     assert portal["usage"]["windows"]["30d"]["requests"] == 0
     assert request(OPS + "/keys", identity=user)["items"] == []
@@ -156,7 +157,7 @@ def main():
         assert current_quota(user) == 0
 
         order = request(OPS + "/orders", {"units": 1, "method": "simulated"}, user, expected=(201,))
-        assert 0 < order["kes_minor"] and order["state"] == "pending"
+        assert order["amount_minor"] == 100 and order["currency"] == "USD" and order["state"] == "pending"
         path = OPS + "/orders/" + order["order_id"] + "/settle"
         request(path, {}, user, expected=(403,))
         with ThreadPoolExecutor(max_workers=4) as pool:

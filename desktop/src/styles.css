@@ -379,3 +379,13 @@ textarea { resize: vertical; }
 .project-status > span { min-width: 0; overflow-wrap: anywhere; }
 .project-status.ready > span { color: var(--mint); }
 .project-status.error > span { color: var(--danger); }
+
+.md-code-actions { display: inline-flex; align-items: center; gap: .35rem; }
+.code-truncated { padding: .35rem .7rem; color: var(--faint); font-family: var(--font-mono); font-size: .6rem; border-top: 1px solid var(--line-soft); }
+.older-messages { align-self: center; justify-self: center; }
+.crash-screen { height: 100%; display: grid; place-items: center; padding: 1.5rem; background: var(--bg); }
+.crash-card { width: min(720px, 100%); display: grid; gap: .75rem; padding: 1.4rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--panel); box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+.crash-card h1 { margin: 0; font-size: 1.3rem; }
+.crash-card p { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.crash-detail { margin: 0; max-height: 220px; overflow: auto; padding: .6rem; border-radius: .45rem; background: #070c11; color: #cbd5e1; font-family: var(--font-mono); font-size: .64rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crash-actions { display: flex; gap: .5rem; flex-wrap: wrap; }

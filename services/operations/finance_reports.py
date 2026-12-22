@@ -1,7 +1,6 @@
 """Administrator-only views of cash, usage and reconciliation evidence."""
 from decimal import Decimal
 
-from finance import wallet_rate
 from finance_math import QUOTA_PER_USD, bounds, rates, unit_margin
 from store import transaction
 
@@ -47,7 +46,7 @@ def cash_liability(db):
 
 def absorbed_cost(db, mode, begin, end):
     groups = db.execute(
-        """SELECT r.provider_slug,(r.started_at AT TIME ZONE 'Africa/Nairobi')::date AS service_day,
+        """SELECT r.provider_slug,(r.started_at AT TIME ZONE 'UTC')::date AS service_day,
                   coalesce(sum(r.rated_cost_usd),0) AS rated,coalesce(sum(a.amount_usd),0) AS confirmed,
                   coalesce(sum(coalesce(a.amount_usd,r.rated_cost_usd)),0) AS resolved,
                   count(*) FILTER (WHERE a.amount_usd IS NULL AND r.rated_cost_usd IS NULL) AS unknown
@@ -78,8 +77,10 @@ def absorbed_cost(db, mode, begin, end):
 
 def commercial_movements(db, begin, end):
     return db.execute(
-        """SELECT coalesce(sum(kes_minor) FILTER (WHERE credited_at>=%s AND credited_at<%s),0) AS deposits,
-                  coalesce(sum(kes_minor) FILTER (WHERE refunded_at>=%s AND refunded_at<%s),0) AS refunds
+        """SELECT coalesce(sum(kes_minor / CASE WHEN currency='USD' THEN 1 ELSE NULLIF(rate_kes_per_usd,0) END)
+                             FILTER (WHERE credited_at>=%s AND credited_at<%s),0) AS deposits,
+                  coalesce(sum(kes_minor / CASE WHEN currency='USD' THEN 1 ELSE NULLIF(rate_kes_per_usd,0) END)
+                             FILTER (WHERE refunded_at>=%s AND refunded_at<%s),0) AS refunds
            FROM flashops.payment_order WHERE mode='commercial'""",
         (begin, end, begin, end),
     ).fetchone()
@@ -156,7 +157,6 @@ def report(mode, grain, date_text):
         settings = db.execute(
             "SELECT min_margin,low_balance_usd FROM flashops.finance_settings"
         ).fetchone()
-        current_fx = wallet_rate(db)
         current_rates = db.execute(
             """SELECT p.slug,p.display_name,p.model,p.base_url,p.secret IS NOT NULL AS has_key,p.pricing_applied,
                       r.schedule,r.retail_policy,r.markup_percent,r.peak,r.offpeak,r.retail,r.source,
@@ -193,12 +193,12 @@ def report(mode, grain, date_text):
     complete = not cost["unknown_requests"] and (mode == "testing" or not total["unmatched_bills"])
     return dict(
         mode=mode, start=begin.date().isoformat(), end_exclusive=end.date().isoformat(),
-        deposits_kes=deposits["deposits"]/Decimal(100), refunds_kes=deposits["refunds"]/Decimal(100),
+        deposits_usd=deposits["deposits"]/Decimal(100), refunds_usd=deposits["refunds"]/Decimal(100),
         earned_usd=earned, simulated_debits_usd=total["quota"]/QUOTA_PER_USD if mode == "testing" else ZERO,
         costs=cost, unmatched_bills=total["unmatched_bills"], gross_usd=gross if complete else None,
         operating_usd=operating if complete else None,
         payment_fees_usd=expenses["payment_fee"], hosting_usd=expenses["hosting"],
         operating_expenses_usd=expenses["operating"], balances=outstanding, settings=settings,
-        fx=current_fx, alerts=alerts, providers=current_rates, requests=recent, dimensions=dimensions,
+        alerts=alerts, providers=current_rates, requests=recent, dimensions=dimensions,
         unmatched_attempts=unmatched_attempts, reconciliation=reconciliation,
     )

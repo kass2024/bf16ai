@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- Fixed renderer crashes and freezes from unbounded streaming output, large chat history rendering, repeated localStorage writes and missing render error boundaries.
+- Chat now always releases after abort, timeout, renderer reload or crash; pending approvals expire after three minutes and stale agent runs are stopped.
+- Agent runs stop cleanly on repeated identical tool batches and repeated tool failures, and return a resumable paused state instead of looping.
+- Live code follow: when the agent writes or edits a file, Studio refreshes or opens it in Monaco immediately.
+- Web preview: Run Project now also serves static index.html sites, starts Vite/Node reliably in packaged builds, opens an in-app preview window automatically, and adds Preview in Studio and Open in browser actions.
+- Large code and tool output render incrementally with a line cap, and old timeline items are folded behind a Show older control.
+
 ## 0.1.3
 
 - Run Project starts or verifies Laravel and Vite locally, including development servers bound to IPv6 loopback.

@@ -13,7 +13,7 @@ from flask import abort
 from psycopg.types.json import Jsonb
 
 from finance_math import (
-    NAIROBI, QUOTA_PER_USD, SHANGHAI, TOKEN_FIELDS, bounds, build_retail,
+    UTC, QUOTA_PER_USD, SHANGHAI, TOKEN_FIELDS, bounds, build_retail,
     decimal_value, rate_json, rate_window, rates, token_cost, unit_margin, usage_tokens,
 )
 from store import audit, transaction
@@ -166,7 +166,7 @@ def fx_update(actor, data):
     source = evidence(data.get("source"))
     effective = datetime.now(timezone.utc)
     if data.get('date'):
-        effective = datetime.combine(date_arg(data['date']), time.min, NAIROBI)
+        effective = datetime.combine(date_arg(data['date']), time.min, UTC)
     if effective > datetime.now(timezone.utc):
         raise ValueError('Record an exchange rate for today or an earlier date.')
     with transaction() as db:
@@ -196,12 +196,12 @@ def date_arg(value):
 def add_entry(actor, mode, data, connection=None):
     kind = data.get("kind")
     currency = data.get("currency")
-    if kind not in {"statement","request_cost","payment_fee","hosting","operating"} or currency not in {"USD","KES"}:
-        raise ValueError("Choose a valid entry type and currency.")
+    if kind not in {"statement","request_cost","payment_fee","hosting","operating"} or currency != "USD":
+        raise ValueError("Choose a valid entry type and USD currency.")
     when = date_arg(data.get("date"))
-    if when > datetime.now(NAIROBI).date():
+    if when > datetime.now(UTC).date():
         raise ValueError("Record expenses or charges on their actual date.")
-    amount = decimal_value(data.get("amount"), scale=Decimal("0.01") if currency == "KES" else Decimal("0.00000001"))
+    amount = decimal_value(data.get("amount"), scale=Decimal("0.00000001"))
     if amount == 0 and kind not in {"statement", "request_cost"}:
         raise ValueError("Enter a positive amount for an expense.")
     reference = evidence(data.get("reference"))
@@ -209,9 +209,6 @@ def add_entry(actor, mode, data, connection=None):
     correlation = data.get("correlation") if kind == "request_cost" else None
     order_id = data.get("order_id") if kind == "payment_fee" else None
     with (nullcontext(connection) if connection is not None else transaction()) as db:
-        rate = wallet_rate(db, datetime.combine(when + date.resolution, time.min, NAIROBI) - timedelta(microseconds=1)) if currency == "KES" else None
-        if currency == "KES" and not rate:
-            abort(409, "Record an exchange rate in force for this date before importing KES.")
         if provider:
             if not db.execute("SELECT 1 FROM flashops.provider WHERE kind='openai' AND slug=%s", (provider,)).fetchone():
                 abort(409, "Choose an external provider route for the statement.")
@@ -224,7 +221,7 @@ def add_entry(actor, mode, data, connection=None):
                 """SELECT started_at FROM flashops.request_finance WHERE correlation=%s AND mode=%s AND kind='openai'""",
                 (correlation, mode),
             ).fetchone()
-            if not target or target["started_at"].astimezone(NAIROBI).date() != when:
+            if not target or target["started_at"].astimezone(UTC).date() != when:
                 abort(409, "Choose an upstream request whose service date matches the statement.")
         if kind == "payment_fee":
             from uuid import UUID
@@ -242,8 +239,8 @@ def add_entry(actor, mode, data, connection=None):
             """INSERT INTO flashops.finance_entry
                (mode,kind,effective_day,amount,currency,amount_usd,fx_id,provider_slug,correlation,order_id,reference,recorded_by)
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (mode, kind, when, amount, currency, amount / rate["kes_per_usd"] if rate else amount,
-             rate["id"] if rate else None, provider, correlation, order_id, reference, actor),
+            (mode, kind, when, amount, currency, amount, None,
+             provider, correlation, order_id, reference, actor),
         ).fetchone()
         audit(db, "finance.evidence_recorded", actor, str(row["id"]), reference)
     return row

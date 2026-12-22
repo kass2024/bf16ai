@@ -11,6 +11,29 @@ for variable in OPS_DB_PASSWORD OPS_ENCRYPTION_KEY OPS_RELAY_TOKEN; do
         printf '%s=%s\n' "$variable" "$(openssl rand -hex 32)" >> .env
     fi
 done
+if [[ -f /root/.flashapi-admin.json ]]; then
+    python3 - <<'PY'
+from pathlib import Path
+import json
+import re
+
+path = Path(".env")
+text = path.read_text()
+if "OPS_ADMIN_USERNAME=" not in text or "OPS_ADMIN_PASSWORD=" not in text:
+    data = json.loads(Path("/root/.flashapi-admin.json").read_text())
+    username = str(data.get("username") or data.get("email") or "")
+    password = str(data.get("password") or "")
+    if (not username or not password
+            or not re.fullmatch(r"[A-Za-z0-9@._+-]+", username)
+            or not re.fullmatch(r"[A-Za-z0-9@._!+-]+", password)):
+        raise SystemExit("Cannot provision the administrator settlement login from the bootstrap file.")
+    with path.open("a") as handle:
+        if "OPS_ADMIN_USERNAME=" not in text:
+            handle.write(f"OPS_ADMIN_USERNAME={username}\n")
+        if "OPS_ADMIN_PASSWORD=" not in text:
+            handle.write(f"OPS_ADMIN_PASSWORD={password}\n")
+PY
+fi
 role_password=$(sed -n 's/^OPS_DB_PASSWORD=//p' .env)
 [[ "$role_password" =~ ^[a-f0-9]{64}$ ]]
 bash scripts/apply-migrations.sh
@@ -22,7 +45,7 @@ SELECT format('ALTER ROLE flashops PASSWORD %L', :'ops_password') \gexec
 GRANT USAGE ON SCHEMA flashops TO flashops;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA flashops TO flashops;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA flashops TO flashops;
-GRANT SELECT (id,role,status,deleted_at,quota) ON public.users TO flashops;
+GRANT SELECT (id,username,role,status,deleted_at,quota) ON public.users TO flashops;
 GRANT SELECT (id,name,base_url,models) ON public.channels TO flashops;
 GRANT SELECT (key,value) ON public.options TO flashops;
 GRANT SELECT (id, type, channel_id, quota, created_at, user_id, token_id, model_name, request_id, upstream_request_id) ON public.logs TO flashops;

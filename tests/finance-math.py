@@ -54,7 +54,7 @@ class FinanceMath(unittest.TestCase):
         self.assertEqual((start.date().isoformat(),end.date().isoformat()),("2026-12-14","2026-12-21"))
         start,end = bounds("monthly","2026-12-19")
         self.assertEqual((start.date().isoformat(),end.date().isoformat()),("2026-12-01","2027-01-01"))
-        self.assertEqual(bounds("daily","2026-12-19")[0].utcoffset().total_seconds(),10800)
+        self.assertEqual(bounds("daily","2026-12-19")[0].utcoffset().total_seconds(),0)
 
     def test_statement_import_requires_explicit_labels_and_complete_rows(self):
         result = list(read_statements(

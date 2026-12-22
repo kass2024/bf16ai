@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="OpenAI-compatible AI API gateway with prepaid billing in Kenyan shillings. One key for every model.">
-  <title>FlashAPI — AI models. One API.</title>
-  <link rel="stylesheet" href="/flash-assets/style.css">
+  <link rel="icon" type="image/svg+xml" href="/flash-assets/favicon.svg">
+  <meta name="description" content="OpenAI-compatible AI API gateway with prepaid USD billing and global card checkout. One key for every model.">
+  <title>Bf16Tech — AI models. One API.</title>
+  <link rel="stylesheet" href="/flash-assets/style.css?v=20261220-1">
   <script src="/flash-assets/site.js" defer></script>
 </head>
 <body>
 <header class="site-header">
   <div class="wrap nav">
-    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <a class="brand" href="/" aria-label="Bf16Tech homepage"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
     <nav class="nav-links" aria-label="Main navigation">
+      <a href="/desktop">Desktop app</a>
       <a href="/pricing">Models &amp; pricing</a>
       <a href="/docs">Docs</a>
       <a href="/status">Status</a>
@@ -27,12 +29,13 @@
 <main>
   <section class="wrap hero">
     <div>
-      <span class="pill">OpenAI-compatible · Prepaid in KES</span>
+      <span class="pill">OpenAI-compatible · Prepaid in USD</span>
       <h1>AI models. <span>One API.</span></h1>
-      <p>Call the latest AI models through one OpenAI-compatible endpoint. Create API keys with limits, track token usage and top up a prepaid wallet in Kenyan shillings.</p>
+      <p>Call the latest AI models through one OpenAI-compatible endpoint. Create API keys with limits, track token usage and top up a prepaid USD wallet by card.</p>
       <div class="actions">
         <a class="button primary" href="/register">Create an account</a>
-        <a class="button" href="/docs">Read the docs</a>
+        <a class="button" href="/desktop">Download desktop app</a>
+        <a class="button ghost" href="/docs">Read the docs</a>
       </div>
       <ul class="hero-points">
         <li>Streaming chat completions</li>
@@ -43,7 +46,7 @@
     <div class="code-panel">
       <div>Streaming chat completion</div>
       <pre><code>curl https://bf16.tech/v1/chat/completions \
-  -H "Authorization: Bearer $FLASHAPI_KEY" \
+  -H "Authorization: Bearer $BF16TECH_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-flash",
@@ -51,6 +54,32 @@
     "stream": true
   }'</code></pre>
     </div>
+  </section>
+
+  <section class="wrap resources desktop-promo" id="desktop-app">
+    <div class="section-head">
+      <div>
+        <span class="pill">Windows desktop app</span>
+        <h2>Bf16Tech Studio — your AI coding workspace</h2>
+      </div>
+      <a class="button primary" href="/flash-assets/downloads/Bf16Tech-Studio-Setup-0.1.4.exe" download>Download for Windows</a>
+    </div>
+    <p class="section-lede">A real desktop IDE with Monaco editor, multi-root file explorer, PowerShell terminal, Git tools, streaming AI chat and an autonomous Agent that keeps working until the task is complete. Sign in with your Bf16Tech account or API key.</p>
+    <div class="desktop-showcase">
+      <a href="/flash-assets/desktop-guide/studio-workspace.png" target="_blank" rel="noopener" aria-label="Open larger Bf16Tech Studio screenshot">
+        <img src="/flash-assets/desktop-guide/studio-workspace.png" alt="Bf16Tech Studio desktop workspace with explorer, editor, terminal and AI chat" loading="lazy">
+      </a>
+      <div class="desktop-points">
+        <article><h3>Plan, Ask, Agent</h3><p>Ask questions, produce read-only implementation plans, or let Agent inspect files, write code, run commands and verify the result.</p></article>
+        <article><h3>Auto-continue Power Chat</h3><p>Agent mode keeps going until your app is implemented and verified; it only stops at a safety limit, where one click on Continue resumes the task.</p></article>
+        <article><h3>Built for real projects</h3><p>Open one or several project folders, edit with Monaco, use PowerShell, review Git changes and inspect tool steps with real outputs.</p></article>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="button primary" href="/flash-assets/downloads/Bf16Tech-Studio-Setup-0.1.4.exe" download>Download Bf16Tech Studio 0.1.4</a>
+      <a class="button" href="/desktop">Installation &amp; user guide</a>
+    </div>
+    <p class="hint">Windows 10/11 64-bit · Installer v0.1.4 · 127.9 MB · SHA-256 03A904C202C055780162FB9DE02401D7A889EE03CCDB949474BADA8839A32FA5</p>
   </section>
 
   <section class="wrap resources">
@@ -61,7 +90,7 @@
       </div>
       <a class="button ghost small" href="/pricing">Full pricing</a>
     </div>
-    <p class="section-lede">Prices are per 1 million tokens in USD, with a Kenyan shilling estimate at the current wallet rate.</p>
+    <p class="section-lede">Prices are per 1 million tokens in USD. Top up by card through Stripe Checkout.</p>
     <div id="home-models" class="pricing-grid">
       <p>Loading models…</p>
     </div>
@@ -76,8 +105,8 @@
       </div>
     </div>
     <div class="feature-grid">
-      <article class="feature"><h3>OpenAI-compatible</h3><p>Point any OpenAI SDK at <code>https://bf16.tech/v1</code> and use your FlashAPI key. No rewrites needed.</p></article>
-      <article class="feature"><h3>Prepaid wallet</h3><p>Top up in Kenyan shillings via M-Pesa. Spend from a USD balance with a fixed, visible exchange rate.</p></article>
+      <article class="feature"><h3>OpenAI-compatible</h3><p>Point any OpenAI SDK at <code>https://bf16.tech/v1</code> and use your Bf16Tech key. No rewrites needed.</p></article>
+      <article class="feature"><h3>Prepaid wallet</h3><p>Top up in USD by card through Stripe Checkout. Spend from your wallet balance with transparent per-token pricing.</p></article>
       <article class="feature"><h3>Granular API keys</h3><p>Create separate keys per app with spending limits, expiry dates and allowed model lists. Revoke instantly.</p></article>
       <article class="feature"><h3>Token-level metering</h3><p>Input, cached input and output tokens are metered separately so you see the true cost of every request.</p></article>
       <article class="feature"><h3>Streaming first</h3><p>Server-sent events work out of the box, with usage reported at the end of every stream.</p></article>
@@ -101,7 +130,7 @@
 
   <section class="wrap cta-band">
     <div>
-      <h2>Start building with FlashAPI today</h2>
+      <h2>Start building with Bf16Tech today</h2>
       <p>One endpoint, one wallet, one console. Pay only for what you use.</p>
     </div>
     <div class="actions">
@@ -113,13 +142,14 @@
 <footer class="foot">
   <div class="wrap foot-grid">
     <div>
-      <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
-      <p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p>
+      <a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
+      <p>Global OpenAI-compatible AI API gateway. Prepaid in USD, billed per token.</p>
     </div>
     <div>
       <h4>Product</h4>
       <a href="/pricing">Models &amp; pricing</a>
       <a href="/docs">API docs</a>
+      <a href="/desktop">Desktop app</a>
       <a href="/status">Status</a>
     </div>
     <div>
@@ -134,7 +164,7 @@
       <a href="/docs">Developer docs</a>
     </div>
   </div>
-  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+  <div class="wrap foot-bottom"><span>© 2026 Bf16Tech · bf16.tech</span></div>
 </footer>
 </body>
 </html>

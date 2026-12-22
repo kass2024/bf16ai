@@ -2,7 +2,7 @@
 Description=Daily FlashAPI database backup
 
 [Timer]
-OnCalendar=*-*-* 03:00:00 Africa/Nairobi
+OnCalendar=*-*-* 03:00:00 UTC
 RandomizedDelaySec=20m
 Persistent=true
 

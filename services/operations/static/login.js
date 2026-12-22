@@ -8,6 +8,48 @@ const notice = (text, error = false) => {
   target.classList.toggle("error", Boolean(error));
 };
 
+function enhancePasswordInputs() {
+  document.querySelectorAll('.auth-form input[type="password"]').forEach((input) => {
+    if (input.dataset.secretEnhanced) return;
+    input.dataset.secretEnhanced = "1";
+    const wrap = document.createElement("span");
+    wrap.className = "secret-field";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.append(input);
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "secret-toggle";
+    toggle.setAttribute("aria-label", "Show password");
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.title = "Show password";
+    toggle.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">'
+      + '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/>'
+      + '<circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/>'
+      + '<path class="eye-slash" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    toggle.addEventListener("click", () => {
+      const showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      toggle.classList.toggle("active", !showing);
+      toggle.setAttribute("aria-pressed", String(!showing));
+      toggle.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+      toggle.title = showing ? "Show password" : "Hide password";
+    });
+    wrap.append(toggle);
+  });
+}
+
+function loginNotice(message, code) {
+  if (code === "AUTH_SESSION_LIMIT" || message === "Conflict") {
+    return "This account has reached its limit of active login sessions, so a new sign-in was refused. Old sessions need to be cleared before signing in again.";
+  }
+  if (/username or password is incorrect/i.test(message)) {
+    return message + " Check for extra spaces and use the eye button to verify the password.";
+  }
+  return message;
+}
+
+enhancePasswordInputs();
+
 async function json(path, body, identity) {
   const headers = { Accept: "application/json" };
   if (identity && identity.token) {
@@ -21,7 +63,9 @@ async function json(path, body, identity) {
   let data;
   try { data = await response.json(); } catch (_error) { data = {}; }
   if (!response.ok || data.success === false) {
-    throw new Error(data.error?.message || data.message || "The request failed.");
+    const error = new Error(data.error?.message || data.message || response.statusText || "The request failed.");
+    error.code = data.code || "";
+    throw error;
   }
   return data;
 }
@@ -42,24 +86,32 @@ function store(identity) {
 function run(trigger, action) {
   notice("");
   if (trigger) trigger.disabled = true;
-  return action().catch((error) => notice(error.message, true)).finally(() => { if (trigger) trigger.disabled = false; });
+  return action().catch((error) => notice(loginNotice(error.message, error.code), true)).finally(() => { if (trigger) trigger.disabled = false; });
 }
 
 let session;
-let emailVerification = true;
+let emailVerification = false;
+
+function applyVerificationVisibility() {
+  const row = get("verification-row");
+  if (row) row.hidden = !emailVerification;
+  const hint = get("sign-up")?.querySelector(".hint");
+  if (hint) {
+    hint.textContent = emailVerification
+      ? "We email a verification code to confirm your address. Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests."
+      : "Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.";
+  }
+}
 
 async function loadPublicStatus() {
   try {
     const response = await fetch("/api/status", { headers: { Accept: "application/json" } });
     const payload = await response.json();
-    emailVerification = Boolean(payload?.data?.email_verification);
+    emailVerification = payload?.data?.email_verification === true;
   } catch (_error) {
-    emailVerification = true;
+    emailVerification = false;
   }
-  const hint = get("sign-up")?.querySelector(".hint");
-  if (hint && !emailVerification) {
-    hint.textContent = "Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.";
-  }
+  applyVerificationVisibility();
 }
 
 function sendCode() {
@@ -88,7 +140,8 @@ async function enter(identity) {
   if (status.admin) {
     const probe = await fetch(destination, { method: "HEAD" });
     if (!probe.ok) {
-      throw new Error("Signed in as administrator. The operations console is available on the private port; reopen it through the SSH tunnel.");
+      location.replace("/dashboard");
+      return;
     }
   }
   location.replace(destination);

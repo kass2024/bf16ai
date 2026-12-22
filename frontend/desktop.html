@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/flash-assets/favicon.svg">
+  <meta name="description" content="Download and set up Bf16Tech Studio, the Windows desktop AI coding workspace with Monaco editor, terminal, Git and autonomous Agent.">
+  <title>Bf16Tech Studio — Desktop app guide</title>
+  <link rel="stylesheet" href="/flash-assets/style.css?v=20261220-1">
+  <script src="/flash-assets/site.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="/" aria-label="Bf16Tech homepage"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/desktop">Desktop app</a>
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">Docs</a>
+      <a href="/status">Status</a>
+      <a href="/support">Support</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="signin" href="/login">Sign in</a>
+      <a class="button primary small" href="/register">Get started</a>
+    </div>
+  </div>
+</header>
+<main class="wrap page desktop-guide">
+  <section class="page-head">
+    <span class="pill">Windows desktop app · v0.1.4</span>
+    <h1>Bf16Tech Studio</h1>
+    <p>Install the desktop AI coding workspace and start building with your Bf16Tech account. This guide walks you from download to your first completed coding task, with screenshots from the installed app.</p>
+    <div class="guide-download">
+      <a class="button primary" href="/flash-assets/downloads/Bf16Tech-Studio-Setup-0.1.4.exe" download>Download for Windows 10/11</a>
+      <a class="button ghost" href="/login">Sign in to Bf16Tech</a>
+      <span class="hint">Installer v0.1.4 · 127.9 MB</span>
+    </div>
+    <p class="hint">SHA-256: <code>03A904C202C055780162FB9DE02401D7A889EE03CCDB949474BADA8839A32FA5</code></p>
+  </section>
+
+  <div class="guide-layout">
+    <div class="guide-steps">
+      <section class="guide-step" id="download">
+        <span class="pill">Step 1</span>
+        <h2>Download and install</h2>
+        <ol>
+          <li>Click <strong>Download for Windows 10/11</strong> above to download <code>Bf16Tech-Studio-Setup-0.1.4.exe</code>.</li>
+          <li>Run the installer and choose an installation folder. Keep the defaults if you are unsure.</li>
+          <li>Launch <strong>Bf16Tech Studio</strong> from the Start menu or desktop shortcut.</li>
+        </ol>
+        <p class="guide-warning"><strong>Windows SmartScreen note:</strong> This build is not code-signed yet, so Windows may show “Unknown publisher”. Choose <strong>More info → Run anyway</strong> only if you downloaded the installer from this page. A trusted code-signing certificate is required for automatic SmartScreen reputation.</p>
+      </section>
+
+      <section class="guide-step" id="sign-in">
+        <span class="pill">Step 2</span>
+        <h2>Sign in with your account or API key</h2>
+        <ul>
+          <li><strong>Account login:</strong> use your Bf16Tech username or email and password. Your session is stored encrypted and stays signed in until you click Sign out.</li>
+          <li><strong>API key login:</strong> switch to the <strong>API key</strong> tab and paste a key from the customer console.</li>
+          <li>If you do not have an API key yet, use <strong>API key → Create and use</strong> to create a desktop key. Pick the models you want linked to that key; the Model dropdown only shows the models allowed for the active key.</li>
+          <li>Create keys and check balances in the <a href="/flashapi/wallet">customer console</a>. Make sure both your Bf16Tech wallet and the selected model’s upstream provider have enough credit.</li>
+        </ul>
+      </section>
+
+      <section class="guide-step" id="workspace">
+        <span class="pill">Step 3</span>
+        <h2>Open your project folder</h2>
+        <ul>
+          <li>Click <strong>Open Folder</strong> and choose your project folder (for example a React/Laravel project folder).</li>
+          <li>Use <strong>Add Folder</strong> to open multiple project roots in the same window. Each root appears in the Explorer and is restored on the next launch.</li>
+          <li>Right-click a folder or file for actions: <strong>Copy Path</strong>, <strong>Copy Relative Path</strong>, <strong>Reveal in File Explorer</strong>, <strong>Open in Terminal</strong>, <strong>New File/Folder Here</strong>, <strong>Rename</strong>, <strong>Delete</strong>, <strong>Refresh</strong>, or <strong>AI: Explain File</strong>.</li>
+          <li>Double-click files to open them in the Monaco editor. Use the Save button or <span class="guide-key">Ctrl+S</span>. Tabs stay open while you switch files.</li>
+          <li>If the folder is empty, Studio clearly warns you before the AI runs so the agent does not pretend files exist.</li>
+        </ul>
+        <figure class="guide-shot">
+          <img src="/flash-assets/desktop-guide/studio-workspace.png" alt="Bf16Tech Studio workspace with multi-root explorer, Monaco editor, PowerShell terminal and AI chat">
+          <figcaption>Bf16Tech Studio 0.1.4 — workspace, editor, terminal and AI chat in one window.</figcaption>
+        </figure>
+      </section>
+
+      <section class="guide-step" id="chat">
+        <span class="pill">Step 4</span>
+        <h2>Use Power Chat: Ask, Plan or Agent</h2>
+        <ul>
+          <li>Pick a model in the top bar. Standard models (for example DeepSeek) and Uncensored models (bf16.ai) are grouped by category.</li>
+          <li><strong>Ask</strong> answers questions without editing files or running commands.</li>
+          <li><strong>Plan</strong> inspects the workspace read-only and returns an implementation plan for your approval.</li>
+          <li><strong>Agent</strong> works autonomously: it reads files, searches code, creates and edits files, runs PowerShell/build/tests and verifies results. The Agent activity panel groups every tool step, and the final answer appears below it with formatted Markdown and syntax-colored code blocks.</li>
+          <li><strong>Power Chat auto-continue</strong> is enabled by default. When you ask for a full product, the agent keeps going until it marks the task complete. If it hits the safety limit, click <strong>Continue</strong> in the chat header to resume.</li>
+          <li>Quick action chips in an empty chat start common tasks immediately: Analyze workspace, Explain current file, Find &amp; fix bugs, Generate tests and Review project.</li>
+        </ul>
+      </section>
+
+      <section class="guide-step" id="approvals">
+        <span class="pill">Step 5</span>
+        <h2>Approvals, permissions and settings</h2>
+        <ul>
+          <li><strong>Auto-approved by default:</strong> PowerShell commands, routine workspace file writes, edits, directory creation and moves. This keeps long Agent tasks moving without constant prompts.</li>
+          <li><strong>Still requires approval:</strong> deleting files or folders. When approval is needed, an Allow / Deny card appears directly in the chat and stays visible until you answer.</li>
+          <li>Open Preferences with <span class="guide-key">Ctrl+,</span> or the command palette to switch theme and editor font size, toggle word wrap/auto-save, and change approval or auto-continue settings.</li>
+          <li>Use <span class="guide-key">Ctrl+Shift+P</span> for the Command Palette (File, Edit, View, Go, Run, Terminal, AI, Git, Window, Help actions).</li>
+        </ul>
+        <figure class="guide-shot">
+          <img src="/flash-assets/desktop-guide/studio-settings.png" alt="Bf16Tech Studio Settings dialog showing theme, editor font size, auto-save and approval options">
+          <figcaption>Studio Settings — appearance, editor and AI/approval preferences.</figcaption>
+        </figure>
+      </section>
+
+      <section class="guide-step" id="first-task">
+        <span class="pill">Step 6</span>
+        <h2>Run your first full coding task</h2>
+        <ol>
+          <li>Open your project folder (for example <code>C:\Users\YOU\Downloads\Rect test</code>).</li>
+          <li>Select <strong>Agent</strong> mode and choose your model.</li>
+          <li>Describe the complete outcome, for example: <em>“Build a student registration system with a React smart UI, Laravel backend and MySQL database. Create the database, run migrations, seed sample data, test the API and frontend, and tell me how to access them.”</em></li>
+          <li>Watch <strong>Agent activity</strong> for each tool step and its real output. Expand a step to see arguments and results.</li>
+          <li>If an approval card appears for a deletion, review it and choose Allow or Deny.</li>
+          <li>When the final report appears, check the stated access URLs and commands. If the task is not finished, click <strong>Continue</strong> or ask for the missing part.</li>
+        </ol>
+      </section>
+
+      <section class="guide-step" id="troubleshooting">
+        <span class="pill">Troubleshooting</span>
+        <h2>Common issues</h2>
+        <ul>
+          <li><strong>“Upstream provider balance is insufficient”:</strong> your Bf16Tech wallet can be positive while the upstream provider account lacks credit. Choose another published model or top up the upstream provider account.</li>
+          <li><strong>Model list is empty:</strong> the active API key has no linked models or the key was revoked. Create/reveal an active key in the desktop key dialog or customer console.</li>
+          <li><strong>Sign-in fails:</strong> use the exact email/username and password, check Caps Lock, and use the password eye icon on the web login page if needed.</li>
+          <li><strong>App closed unexpectedly:</strong> reopen it. Crash and renderer logs are stored at <code>%APPDATA%\bf16tech-desktop\logs\studio.log</code>; the renderer recovers automatically on most crashes.</li>
+          <li><strong>Terminal missing a shell:</strong> Studio detects PowerShell 7 first, then Windows PowerShell 5.1; command output and errors from Agent tools appear in the step result.</li>
+          <li>For account, payment or key help, visit <a href="/support">Support</a>.</li>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="guide-aside">
+      <div class="guide-card">
+        <h3>Download</h3>
+        <p>Bf16Tech Studio v0.1.4 for Windows 10/11 (64-bit).</p>
+        <a class="button primary small" href="/flash-assets/downloads/Bf16Tech-Studio-Setup-0.1.4.exe" download>Download installer</a>
+      </div>
+      <div class="guide-card">
+        <h3>Guide contents</h3>
+        <nav class="guide-toc" aria-label="Guide contents">
+          <a href="#download">1. Download &amp; install</a>
+          <a href="#sign-in">2. Sign in</a>
+          <a href="#workspace">3. Open a project</a>
+          <a href="#chat">4. Power Chat modes</a>
+          <a href="#approvals">5. Approvals &amp; settings</a>
+          <a href="#first-task">6. First full task</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+        </nav>
+      </div>
+      <div class="guide-card">
+        <h3>What you need</h3>
+        <ul>
+          <li>Windows 10/11 64-bit</li>
+          <li>A Bf16Tech account or active API key</li>
+          <li>Balance for your selected model</li>
+          <li>Internet connection</li>
+          <li>Optional: Git, PHP/Composer, Node.js for your project</li>
+        </ul>
+      </div>
+      <div class="guide-card">
+        <h3>Security</h3>
+        <ul>
+          <li>Session and API keys are stored with Windows encryption via Electron safeStorage.</li>
+          <li>Agent file tools stay inside your opened workspace roots.</li>
+          <li>Deletions require explicit chat approval.</li>
+          <li>No API keys are embedded in the installer.</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
+      <p>Global OpenAI-compatible AI API gateway. Prepaid in USD, billed per token.</p>
+    </div>
+    <div>
+      <h4>Product</h4>
+      <a href="/pricing">Models &amp; pricing</a>
+      <a href="/docs">API docs</a>
+      <a href="/desktop">Desktop app</a>
+      <a href="/status">Status</a>
+    </div>
+    <div>
+      <h4>Account</h4>
+      <a href="/login">Sign in</a>
+      <a href="/register">Create account</a>
+      <a href="/flashapi/wallet">Customer console</a>
+    </div>
+    <div>
+      <h4>Support</h4>
+      <a href="/support">Support</a>
+      <a href="/docs">Developer docs</a>
+    </div>
+  </div>
+  <div class="wrap foot-bottom"><span>© 2026 Bf16Tech · bf16.tech</span></div>
+</footer>
+</body>
+</html>

@@ -21,9 +21,9 @@ The FlashAPI relay forwards the following DeepSeek Chat Completions features and
 - **Thinking mode** with `thinking: {"type": "enabled" | "disabled"}` and `reasoning_effort: "none" | "low" | "high" | "max"` (compatibility aliases `minimal`, `medium`, `xhigh`, `ultra` accepted). Reasoning is returned in `reasoning_content`.
 - **Function tool calls** with `tools`, `tool_choice`, `tool_calls` on assistant messages and `role: "tool"` results with `tool_call_id`. DeepSeek web tools `deepseek_web_search` and `deepseek_read_url` can be declared alongside functions.
 - **Vision** with `content` arrays containing `{"type":"text"}`, `{"type":"image_url", "image_url":{"url":..., "detail":"low"|"high"|"original"|"auto"}}` and `{"type":"file", "file_id":...}` or `{"type":"file", "file_data":"data:image/...;base64,...", "filename":...}` blocks. JPEG, PNG, GIF and WebP images are accepted; inline images use base64 data URLs.
-- **Structured output** with `response_format: {"type":"json_object"}` or `{"type":"text"}`.
+- **Structured output** with `response_format: {"type":"json_object"}`, `{"type":"text"}` or `{"type":"json_schema","json_schema":{...}}` on routes that support JSON schema.
 - **Sampling** with `temperature` (0-2), `top_p` (0-1), `stop` (up to 16 sequences), `logprobs`, and `top_logprobs` (0-20 with `logprobs: true`).
-- **DeepSeek extensions**: `safety_check: {"level":"low"|"high"}`, `title: {"enabled":true}`, `user_id`, and chat prefix completion with `prefix: true` on the final assistant message (requires a `/beta` provider base URL).
+- **DeepSeek extensions**: `safety_check: {"level":"low"|"high"}`, `title: {"enabled":true}`, `user_id`, `reasoning_effort` including `off`, and chat prefix completion with `prefix: true` on the final assistant message (requires a `/beta` provider base URL). bf16.ai routes hash a client-supplied `user` or `user_id` into the upstream `user` field.
 - **Streaming usage** is always requested (`include_usage`), so the final chunk carries `usage`.
 
 Requests may also use `max_completion_tokens` as an alias for `max_tokens`. Output token limits are 4,096 in testing mode and 65,536 in commercial mode; omitted values default safely. Request bodies are capped at 4 MiB, prompts at about 2 MB, and at most eight images or files per request.
@@ -63,7 +63,7 @@ print(reply.choices[0].message.content)
 # Thinking mode with tool calling
 reply = client.chat.completions.create(
     model="deepseek-flash",
-    messages=[{"role": "user", "content": "What is the weather in Nairobi?"}],
+    messages=[{"role": "user", "content": "What is the weather in London?"}],
     tools=[{"type": "function", "function": {
         "name": "get_weather", "description": "Current weather",
         "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]},
@@ -89,12 +89,12 @@ The customer console signs in through New API and calls these operations endpoin
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /flashapi/api/portal` | Wallet balance, KES estimate, usage windows, per-model usage, recent requests and published catalog. |
+| `GET /flashapi/api/portal` | Wallet balance in USD, usage windows, per-model usage, recent requests and published catalog. |
 | `GET /flashapi/api/keys` | List the signed-in customer's gateway API keys without secret values. |
 | `POST /flashapi/api/keys` | Create a key with optional USD spending limit, expiry and allowed published models. |
 | `POST /flashapi/api/keys/{id}/reveal` | Reveal one key for copying. |
 | `DELETE /flashapi/api/keys/{id}` | Revoke one key immediately. |
 
-`GET /flashapi/api/catalog` is public and returns only published model IDs, names and retail prices in USD per million tokens, with the current wallet KES/USD rate. Upstream keys, wholesale rates and base URLs are never returned.
+`GET /flashapi/api/catalog` is public and returns only published model IDs, names, category (`standard`, `uncensored` or `simulated`) and retail prices in USD per million tokens. Upstream keys, wholesale rates and base URLs are never returned.
 
 - [DeepSeek API reference](https://api-docs.deepseek.com/api/deepseek-api/)

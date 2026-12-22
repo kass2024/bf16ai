@@ -20,8 +20,8 @@ export type PublicSession = {
 export type AccountSummary = {
   username: string;
   email: string;
-  balanceUsd: string;
-  quota: number;
+  balanceUsd: string | null;
+  quota: number | null;
   hasApiKey: boolean;
   apiKeyMasked: string;
   keyRemainingQuota?: number;
@@ -37,8 +37,8 @@ export type KeyInfo = {
   status: number;
   unlimited_quota: boolean;
   remain_quota: number;
-  used_quota: number;
-  expired_time: number;
+  usable: boolean;
+  connected: boolean;
   model_limits_enabled: boolean;
 };
 

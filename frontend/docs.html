@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Configure the FlashAPI OpenAI-compatible endpoint, authenticate with your key and stream your first response.">
-  <title>Developer documentation — FlashAPI</title>
+  <link rel="icon" type="image/svg+xml" href="/flash-assets/favicon.svg">
+  <meta name="description" content="Configure the Bf16Tech OpenAI-compatible endpoint, authenticate with your key and stream your first response.">
+  <title>Developer documentation — Bf16Tech</title>
   <link rel="stylesheet" href="/flash-assets/style.css">
 </head>
 <body>
 <header class="site-header">
   <div class="wrap nav">
-    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <a class="brand" href="/" aria-label="Bf16Tech homepage"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
     <nav class="nav-links" aria-label="Main navigation">
       <a href="/pricing">Models &amp; pricing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/support">Support</a>
     </nav>
@@ -29,21 +30,21 @@
 
   <section>
     <h2>Authentication</h2>
-    <p>Send your FlashAPI key as a bearer token. Keep keys in your secret store and use a separate key per application or environment so you can revoke one independently.</p>
-    <div class="code-panel"><pre><code>Authorization: Bearer $FLASHAPI_KEY</code></pre></div>
+    <p>Send your Bf16Tech key as a bearer token. Keep keys in your secret store and use a separate key per application or environment so you can revoke one independently.</p>
+    <div class="code-panel"><pre><code>Authorization: Bearer $BF16TECH_KEY</code></pre></div>
   </section>
 
   <section>
     <h2>List available models</h2>
     <div class="code-panel"><pre><code>curl https://bf16.tech/v1/models \
-  -H "Authorization: Bearer $FLASHAPI_KEY"</code></pre></div>
+  -H "Authorization: Bearer $BF16TECH_KEY"</code></pre></div>
   </section>
 
   <section>
     <h2>Chat completions</h2>
     <p>POST <code>/v1/chat/completions</code> accepts the OpenAI-compatible messages shape. Set <code>stream</code> to <code>true</code> for server-sent events; every stream ends with <code>data: [DONE]</code>.</p>
     <div class="code-panel"><pre><code>curl https://bf16.tech/v1/chat/completions \
-  -H "Authorization: Bearer $FLASHAPI_KEY" \
+  -H "Authorization: Bearer $BF16TECH_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "deepseek-flash",
@@ -84,7 +85,7 @@
     <p>Declare function tools with <code>tools</code> and control selection with <code>tool_choice</code>. Assistant messages return <code>tool_calls</code>; reply with <code>role: "tool"</code> messages carrying the matching <code>tool_call_id</code>. <code>deepseek_web_search</code> and <code>deepseek_read_url</code> are built-in server tools.</p>
     <div class="code-panel"><pre><code>{
   "model": "deepseek-flash",
-  "messages": [{"role": "user", "content": "What is the weather in Nairobi?"}],
+  "messages": [{"role": "user", "content": "What is the weather in London?"}],
   "tools": [{
     "type": "function",
     "function": {
@@ -135,10 +136,10 @@
 
   <section>
     <h2>SDKs</h2>
-    <p>Any OpenAI-compatible SDK works. Set the base URL to <code>https://bf16.tech/v1</code> and use your FlashAPI key.</p>
+    <p>Any OpenAI-compatible SDK works. Set the base URL to <code>https://bf16.tech/v1</code> and use your Bf16Tech key.</p>
     <div class="code-panel"><pre><code>from openai import OpenAI
 
-client = OpenAI(base_url="https://bf16.tech/v1", api_key="YOUR_FLASHAPI_KEY")
+client = OpenAI(base_url="https://bf16.tech/v1", api_key="YOUR_BF16TECH_KEY")
 reply = client.chat.completions.create(
     model="deepseek-flash",
     messages=[{"role": "user", "content": "Hello"}],
@@ -169,7 +170,7 @@ print(reply.choices[0].message.content)</code></pre></div>
       <table>
         <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td><code>GET /flashapi/api/portal</code></td><td>Wallet balance, KES estimate, usage windows, per-model usage, recent requests.</td></tr>
+          <tr><td><code>GET /flashapi/api/portal</code></td><td>Wallet balance in USD, usage windows, per-model usage and recent requests.</td></tr>
           <tr><td><code>GET /flashapi/api/keys</code></td><td>List your gateway API keys without secret values.</td></tr>
           <tr><td><code>POST /flashapi/api/keys</code></td><td>Create a key with optional spending limit, expiry and allowed models.</td></tr>
           <tr><td><code>POST /flashapi/api/keys/{id}/reveal</code></td><td>Reveal one key for copying.</td></tr>
@@ -184,12 +185,12 @@ print(reply.choices[0].message.content)</code></pre></div>
 </main>
 <footer class="foot">
   <div class="wrap foot-grid">
-    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a><p>OpenAI-compatible AI API gateway for Kenya. Prepaid in KES, billed in USD.</p></div>
+    <div><a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a><p>Global OpenAI-compatible AI API gateway. Prepaid in USD, billed per token.</p></div>
     <div><h4>Product</h4><a href="/pricing">Models &amp; pricing</a><a href="/docs">API docs</a><a href="/status">Status</a></div>
     <div><h4>Account</h4><a href="/login">Sign in</a><a href="/register">Create account</a><a href="/flashapi/wallet">Customer console</a></div>
     <div><h4>Support</h4><a href="/support">Support</a></div>
   </div>
-  <div class="wrap foot-bottom"><span>© 2026 FlashAPI · bf16.tech</span></div>
+  <div class="wrap foot-bottom"><span>© 2026 Bf16Tech · bf16.tech</span></div>
 </footer>
 </body>
 </html>

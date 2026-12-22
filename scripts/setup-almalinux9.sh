@@ -5,7 +5,7 @@ set -Eeuo pipefail
 [[ "$(id -u)" == 0 ]]
 dnf upgrade --refresh -y
 dnf install -y curl wget git nano vim unzip tar gzip openssl ca-certificates dnf-plugins-core firewalld policycoreutils-python-utils selinux-policy-targeted chrony nginx bind-utils dnf-automatic grubby
-timedatectl set-timezone Africa/Nairobi
+timedatectl set-timezone UTC
 systemctl enable --now chronyd
 if ! swapon --noheadings --show=NAME | grep -q .; then
     if [[ ! -e /swapfile ]]; then

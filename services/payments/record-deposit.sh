@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 cd -- "$(dirname -- "$0")/../.."
 if [[ $# != 5 ]]; then
-    printf 'Usage: %s SANDBOX_RECEIPT CUSTOMER_REFERENCE KES_MINOR STATEMENT_REFERENCE OPERATOR\n' "$0" >&2
+    printf 'Usage: %s SANDBOX_RECEIPT CUSTOMER_REFERENCE AMOUNT_MINOR STATEMENT_REFERENCE OPERATOR\n' "$0" >&2
     exit 2
 fi
 # Sandbox only until end-to-end wallet settlement and operator authorization are verified.

@@ -15,8 +15,11 @@ const api = {
   auth: {
     session: () => ipcRenderer.invoke("auth:session"),
     login: (username: string, password: string) => ipcRenderer.invoke("auth:login", { username, password }),
-    apiKeyLogin: (apiKey: string) => ipcRenderer.invoke("auth:apiKeyLogin", { apiKey }),
-    setApiKey: (apiKey: string) => ipcRenderer.invoke("auth:setApiKey", { apiKey }),
+    onChange: (listener: (session: any) => void) => {
+      const wrapped = (_event: any, session: any) => listener(session);
+      ipcRenderer.on("auth:changed", wrapped);
+      return () => ipcRenderer.removeListener("auth:changed", wrapped);
+    },
     logout: () => ipcRenderer.invoke("auth:logout"),
   },
   account: {
@@ -25,7 +28,7 @@ const api = {
   keys: {
     list: () => ipcRenderer.invoke("keys:list"),
     create: (payload: any) => ipcRenderer.invoke("keys:create", payload),
-    reveal: (id: number) => ipcRenderer.invoke("keys:reveal", { id }),
+    connect: (id: number) => ipcRenderer.invoke("keys:connect", { id }),
   },
   models: {
     list: () => ipcRenderer.invoke("models:list"),
@@ -51,7 +54,16 @@ const api = {
       return () => ipcRenderer.removeListener("project:event", wrapped);
     },
   },
+  preview: {
+    open: (url: string) => ipcRenderer.invoke("preview:open", { url }),
+    close: () => ipcRenderer.invoke("preview:close"),
+  },
   workspace: {
+    onFileChanged: (listener: (payload: { path: string }) => void) => {
+      const wrapped = (_event: any, payload: any) => listener(payload);
+      ipcRenderer.on("workspace:fileChanged", wrapped);
+      return () => ipcRenderer.removeListener("workspace:fileChanged", wrapped);
+    },
     current: () => ipcRenderer.invoke("workspace:current"),
     open: () => ipcRenderer.invoke("workspace:open"),
     set: (root: string) => ipcRenderer.invoke("workspace:set", { path: root }),

@@ -1,10 +1,8 @@
 """Customer console: published models, wallet usage and API key lifecycle."""
 from datetime import datetime, timezone
 from decimal import Decimal
-import os
 import time
 
-import finance
 import gateway
 from finance_math import QUOTA_PER_USD, decimal_value
 from providers import MODE, MODEL_ID
@@ -25,27 +23,24 @@ def money_text(value, places):
     return format(value.quantize(places), "f")
 
 
-def wallet_rate(db):
-    configured = finance.wallet_rate(db)
-    if configured and configured["kes_per_usd"] > 0:
-        return configured["kes_per_usd"]
-    raw = os.environ.get("OPS_WALLET_KES_RATE") or ("150" if MODE == "testing" else "0")
-    try:
-        rate = Decimal(raw)
-    except (ArithmeticError, ValueError):
-        return None
-    return rate if rate.is_finite() and 0 < rate <= 10000 else None
+def model_category(row):
+    if row["kind"] == "fixture":
+        return "simulated"
+    if "bf16.ai" in (row["base_url"] or "") or (row["slug"] or "").startswith("bf16-"):
+        return "uncensored"
+    return "standard"
 
 
 def published_models(db):
     rows = db.execute(
-        """SELECT display_name,model,kind,retail_input,retail_cached,retail_output
+        """SELECT display_name,model,kind,slug,base_url,retail_input,retail_cached,retail_output
            FROM flashops.provider WHERE pricing_applied=true ORDER BY display_name,slug"""
     ).fetchall()
     return [
         {
             "display_name": row["display_name"],
             "model": row["model"],
+            "category": model_category(row),
             "simulated": row["kind"] == "fixture",
             "input": price_text(row["retail_input"]),
             "cached": price_text(row["retail_cached"]),
@@ -56,11 +51,7 @@ def published_models(db):
 
 
 def catalog(db):
-    rate = wallet_rate(db)
-    return {
-        "models": published_models(db),
-        "kes_per_usd": money_text(rate, Decimal("0.0001")) if rate is not None else None,
-    }
+    return {"models": published_models(db)}
 
 
 def _usage_window(db, user_id, since):
@@ -162,14 +153,11 @@ def overview(db, user):
     quota = int(user.get("quota") or 0)
     balance = max(quota, 0)
     usd = Decimal(balance) / QUOTA_PER_USD
-    rate = wallet_rate(db)
     return {
         "username": user.get("username"),
         "balance": {
             "quota": quota,
             "usd": money_text(usd, Decimal("0.000001")),
-            "kes": money_text(usd * rate, Decimal("0.01")) if rate is not None else None,
-            "kes_per_usd": money_text(rate, Decimal("0.0001")) if rate is not None else None,
         },
         "usage": usage(db, int(user["id"])),
         "catalog": published_models(db),

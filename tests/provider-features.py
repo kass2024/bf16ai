@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hashlib
 import unittest
 
 from providers import MAX_OUTPUT_TOKENS, chat_payload, public_completion
@@ -47,7 +48,7 @@ class ProviderFeatures(unittest.TestCase):
             payload({"messages": [{"role": "user", "content": "x"}], "max_tokens": MAX_OUTPUT_TOKENS + 1})
 
     def test_tool_calls_round_trip(self):
-        call = {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":\"Nairobi\"}"}}
+        call = {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":\"London\"}"}}
         result = payload({
             "messages": [
                 {"role": "user", "content": "Weather?"},
@@ -170,6 +171,23 @@ class ProviderFeatures(unittest.TestCase):
             "prompt_tokens_details": {"cached_tokens": 2},
             "completion_tokens_details": {"reasoning_tokens": 2},
         })
+
+    def test_json_schema_reasoning_off_and_hashed_user(self):
+        schema = {"name": "answer", "strict": True, "schema": {"type": "object", "properties": {"ok": {"type": "boolean"}}}}
+        result = payload({
+            "messages": [{"role": "user", "content": "x"}], "reasoning_effort": "off",
+            "response_format": {"type": "json_schema", "json_schema": schema}, "user": "alice@example.com",
+        })
+        self.assertEqual(result["reasoning_effort"], "off")
+        self.assertEqual(result["response_format"], {"type": "json_schema", "json_schema": schema})
+        self.assertNotIn("user", result)
+        hashed = chat_payload({
+            "messages": [{"role": "user", "content": "x"}], "user": "alice@example.com",
+        }, "upstream-model", hash_user=True)
+        self.assertEqual(hashed["user"], hashlib.sha256(b"alice@example.com").hexdigest()[:32])
+        self.assertNotIn("alice@example.com", hashed["user"])
+        with self.assertRaises(ValueError):
+            payload({"messages": [{"role": "user", "content": "x"}], "response_format": {"type": "json_schema", "json_schema": "no"}})
 
     def test_stream_delta_keeps_tool_and_reasoning_fields(self):
         event = {

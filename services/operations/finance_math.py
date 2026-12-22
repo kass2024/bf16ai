@@ -7,7 +7,7 @@ ONE_MILLION = Decimal(1_000_000)
 QUOTA_PER_USD = Decimal(500_000)
 PRICE_SCALE = Decimal("0.00000001")
 TOKEN_FIELDS = ("input", "cached", "output")
-NAIROBI = ZoneInfo("Africa/Nairobi")
+UTC = timezone.utc
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -83,7 +83,7 @@ def token_cost(values, counts):
 
 
 def bounds(grain, date_text=None):
-    day = date.fromisoformat(date_text) if date_text else datetime.now(NAIROBI).date()
+    day = date.fromisoformat(date_text) if date_text else datetime.now(UTC).date()
     if grain == "daily":
         start, end = day, day + timedelta(days=1)
     elif grain == "weekly":
@@ -94,7 +94,7 @@ def bounds(grain, date_text=None):
         end = (start + timedelta(days=32)).replace(day=1)
     else:
         raise ValueError("Choose daily, weekly or monthly.")
-    return datetime.combine(start, time.min, NAIROBI), datetime.combine(end, time.min, NAIROBI)
+    return datetime.combine(start, time.min, UTC), datetime.combine(end, time.min, UTC)
 
 
 def unit_margin(retail, cost):

@@ -4,4 +4,4 @@ After=docker.service nginx.service firewalld.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/flashapi/scripts/healthcheck.sh
+ExecStart=/opt/flashapi-live/scripts/healthcheck.sh

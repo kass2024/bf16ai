@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 function inline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -58,33 +58,49 @@ function highlightCodeLine(line: string, language: string): ReactNode[] {
   return nodes;
 }
 
-export function CodeBlock({ language, code, follow = false }: { language: string; code: string; follow?: boolean }) {
+const MAX_VISIBLE_CODE_LINES = 400;
+
+export const CodeBlock = memo(function CodeBlock({ language, code, follow = false }: { language: string; code: string; follow?: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (follow && body.current) body.current.scrollTop = body.current.scrollHeight;
   }, [code, follow]);
   const [copied, setCopied] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const codeLines = code.split("\n");
+  const totalLines = codeLines.length;
+  const truncated = !showAll && totalLines > MAX_VISIBLE_CODE_LINES;
+  const visibleLines = truncated ? (follow ? codeLines.slice(-MAX_VISIBLE_CODE_LINES) : codeLines.slice(0, MAX_VISIBLE_CODE_LINES)) : codeLines;
+  const firstLineNumber = truncated && follow ? totalLines - MAX_VISIBLE_CODE_LINES : 0;
   return (
     <div className="md-code">
       <div className="md-code-head">
         <span>{language || "text"}</span>
-        <button type="button" onClick={() => { void window.bf16.shell.copyText(code); setCopied(true); window.setTimeout(() => setCopied(false), 1400); }}>{copied ? "Copied" : "Copy"}</button>
+        <span className="md-code-actions">
+          {totalLines > MAX_VISIBLE_CODE_LINES && (
+            <button type="button" onClick={() => setShowAll((value) => !value)}>
+              {showAll ? "Show first " + MAX_VISIBLE_CODE_LINES : "Show all " + totalLines + " lines"}
+            </button>
+          )}
+          <button type="button" onClick={() => { void window.bf16.shell.copyText(code); setCopied(true); window.setTimeout(() => setCopied(false), 1400); }}>{copied ? "Copied" : "Copy"}</button>
+        </span>
       </div>
       <div className="md-code-body" ref={body}>
-        {codeLines.map((line, lineIndex) => (
+        {truncated && follow && <div className="code-truncated">Showing the latest {MAX_VISIBLE_CODE_LINES} of {totalLines} lines while this step is running...</div>}
+        {visibleLines.map((line, lineIndex) => (
           <div className="code-line" key={lineIndex}>
-            <span className="code-ln">{lineIndex + 1}</span>
+            <span className="code-ln">{firstLineNumber + lineIndex + 1}</span>
             <code>{highlightCodeLine(line, language)}</code>
           </div>
         ))}
+        {truncated && !follow && <div className="code-truncated">Showing the first {MAX_VISIBLE_CODE_LINES} of {totalLines} lines.</div>}
       </div>
     </div>
   );
-}
+});
 
-export default function MarkdownView({ content }: { content: string }) {
-  const lines = String(content || "").replace(/\r\n/g, "\n").split("\n");
+function MarkdownContent({ content }: { content: string }) {
+  const lines = String(content || "").slice(0, 300_000).replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   let key = 0;
@@ -158,3 +174,5 @@ export default function MarkdownView({ content }: { content: string }) {
   }
   return <div className="markdown-view">{blocks}</div>;
 }
+
+export default memo(MarkdownContent);

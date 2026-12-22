@@ -4,6 +4,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   availableTiers, ChatFailure, checkpointContext, classifyChatFailure, compactAgentContext,
   createModelRedactor, gatewayFailure, tierModels, toolCallId, type ModelTier,
@@ -11,7 +12,7 @@ import {
 import { runProcess } from "./processRunner";
 import { attachmentMessage, validateAttachments, visionCapable } from "./attachmentContext";
 import { windowsOcr } from "./windowsOcr";
-import { phpProgram, ProjectRunner, type ProjectRun } from "./projectRunner";
+import { nodeCommand, phpProgram, ProjectRunner, type ProjectRun } from "./projectRunner";
 
 const API_BASE = "https://bf16.tech";
 
@@ -46,7 +47,7 @@ type Session = {
   userId?: number;
   username?: string;
   email?: string;
-  apiKey?: string;
+  selectedKeyId?: number;
   workspace?: string;
   workspaces?: WorkspaceRoot[];
   refreshToken?: string;
@@ -55,15 +56,23 @@ type Session = {
 };
 
 type TerminalRecord =
-  | { kind: "pty"; process: any; shell: string }
-  | { kind: "pipe"; process: any; shell: string };
+  | { kind: "pty"; process: any; shell: string; senderId: number }
+  | { kind: "pipe"; process: any; shell: string; senderId: number };
 
 let session: Session = {};
+let accountOperation = 0;
+let keyOperation = 0;
+type AccountKey = { owner: Session; id: number; value: string };
+let connectedKey: AccountKey | undefined;
+const refreshes = new WeakMap<Session, Promise<boolean>>();
+const UNKNOWN_KEY = "Unknown API key. Choose a key created in your signed-in Bf16Tech account.";
+const SIGN_IN_REQUIRED = "Sign in to your Bf16Tech account to connect a key.";
 let workspaceRoot: string | null = null;
 let workspaceRoots: WorkspaceRoot[] = [];
 let mainWindow: BrowserWindow | null = null;
 const terminals = new Map<string, TerminalRecord>();
-const chats = new Map<string, AbortController>();
+const chats = new Map<string, { controller: AbortController; senderId: number }>();
+let previewWindow: BrowserWindow | null = null;
 const projects = new ProjectRunner();
 const resumePoints = new Map<string, {
   senderId: number; root: string | null; mode: string; tier: ModelTier; model: string;
@@ -76,7 +85,59 @@ function sendProject(sender: Electron.WebContents, root: string, status: Project
 }
 const workspaceChats = new Set<string>();
 let writingChat = "";
-const pendingApprovals = new Map<string, { resolve: (allow: boolean) => void; requestId: string }>();
+const pendingApprovals = new Map<string, { resolve: (allow: boolean) => void; requestId: string; timer: NodeJS.Timeout }>();
+
+function abortChatsForSender(senderId: number) {
+  for (const entry of chats.values()) {
+    if (entry.senderId === senderId) entry.controller.abort();
+  }
+}
+
+function broadcastFileChanged(filePath: string) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && win !== previewWindow) win.webContents.send("workspace:fileChanged", { path: filePath });
+  }
+}
+
+function localPreviewUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function openPreviewWindow(value: string) {
+  const url = String(value || "");
+  if (!localPreviewUrl(url)) throw new Error("Preview only supports localhost web addresses.");
+  if (!previewWindow || previewWindow.isDestroyed()) {
+    previewWindow = new BrowserWindow({
+      width: 1280,
+      height: 880,
+      minWidth: 640,
+      minHeight: 480,
+      backgroundColor: "#0b0f14",
+      title: "Project Preview",
+      autoHideMenuBar: true,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    previewWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+      if (/^https?:\/\//i.test(target)) void shell.openExternal(target);
+      return { action: "deny" };
+    });
+    previewWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+    previewWindow.on("closed", () => { previewWindow = null; });
+  }
+  void previewWindow.loadURL(url).catch((error) => logEvent("warn", "preview load failed", error?.message || String(error)));
+  previewWindow.show();
+  return true;
+}
 
 function sessionFile() {
   return path.join(app.getPath("userData"), "session.bin");
@@ -87,11 +148,22 @@ function loadSession() {
     const file = sessionFile();
     if (!fs.existsSync(file)) return;
     const raw = fs.readFileSync(file);
-    const text = safeStorage.isEncryptionAvailable()
-      ? safeStorage.decryptString(raw)
-      : raw.toString("utf8");
-    const parsed = JSON.parse(text);
-    if (parsed && typeof parsed === "object") session = parsed;
+    let parsed: (Session & { apiKey?: unknown }) | null = null;
+    if (safeStorage.isEncryptionAvailable()) {
+      try { parsed = JSON.parse(safeStorage.decryptString(raw)); } catch { /* workspace-only fallback below */ }
+    }
+    if (parsed && typeof parsed === "object") {
+      const { apiKey: _legacyKey, ...saved } = parsed;
+      session = saved;
+      if (!session.token || !validId(session.userId)) {
+        session = { workspace: saved.workspace, workspaces: saved.workspaces };
+      } else if (!validId(session.selectedKeyId)) {
+        delete session.selectedKeyId;
+      }
+    } else {
+      const saved = JSON.parse(raw.toString("utf8"));
+      session = { workspace: saved?.workspace, workspaces: saved?.workspaces };
+    }
     const savedRoots: WorkspaceRoot[] = Array.isArray(session.workspaces) && session.workspaces.length
       ? session.workspaces
       : (session.workspace ? [{ path: session.workspace, name: path.basename(session.workspace) }] : []);
@@ -99,6 +171,7 @@ function loadSession() {
       .filter((root) => root && typeof root.path === "string" && fs.existsSync(root.path))
       .map((root) => ({ path: path.resolve(root.path), name: String(root.name || path.basename(root.path)) }));
     workspaceRoot = workspaceRoots[0]?.path || null;
+    saveSession();
   } catch {
     session = {};
     workspaceRoots = [];
@@ -122,7 +195,7 @@ function saveSession() {
     const text = JSON.stringify(session);
     const data = safeStorage.isEncryptionAvailable()
       ? safeStorage.encryptString(text)
-      : Buffer.from(text, "utf8");
+      : Buffer.from(JSON.stringify({ workspace: session.workspace, workspaces: session.workspaces }), "utf8");
     fs.mkdirSync(path.dirname(sessionFile()), { recursive: true });
     fs.writeFileSync(sessionFile(), data, { mode: 0o600 });
   } catch {
@@ -136,17 +209,85 @@ function maskKey(key?: string) {
   return key.slice(0, 6) + "…" + key.slice(-4);
 }
 
+function validId(id: unknown): id is number {
+  return typeof id === "number" && Number.isSafeInteger(id) && id > 0;
+}
+
+function currentKey(owner = session) {
+  return connectedKey?.owner === owner && owner === session && owner.token &&
+    connectedKey.id === owner.selectedKeyId ? connectedKey : undefined;
+}
+
 function publicSession() {
+  const key = currentKey();
   return {
     username: session.username || "",
     email: session.email || "",
     userId: session.userId || null,
-    hasToken: Boolean(session.token),
-    hasApiKey: Boolean(session.apiKey),
-    apiKeyMasked: maskKey(session.apiKey),
+    hasToken: Boolean(session.token && validId(session.userId)),
+    hasApiKey: Boolean(key),
+    apiKeyMasked: maskKey(key?.value),
     workspace: workspaceRoot,
     workspaces: workspaceRoots,
   };
+}
+
+function notifyAccountChange() {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send("auth:changed", publicSession());
+  }
+}
+
+function stopAccountActivity() {
+  keyOperation++;
+  for (const chat of chats.values()) chat.controller.abort();
+  resumePoints.clear();
+  denyAllApprovals();
+}
+
+function replaceAccount(next: Session) {
+  stopAccountActivity();
+  connectedKey = undefined;
+  session = next;
+  saveSession();
+  notifyAccountChange();
+}
+
+function requireAccount(owner = session) {
+  if (owner !== session || !owner.token || !validId(owner.userId)) throw new Error(SIGN_IN_REQUIRED);
+}
+
+function rejectExpiredAccount(owner: Session) {
+  if (owner === session) {
+    accountOperation++;
+    replaceAccount({ workspace: owner.workspace, workspaces: owner.workspaces });
+  }
+  throw new Error(SIGN_IN_REQUIRED);
+}
+
+function clearSelectedKey(owner: Session) {
+  if (owner !== session || !owner.selectedKeyId) return;
+  keyOperation++;
+  delete owner.selectedKeyId;
+  connectedKey = undefined;
+  resumePoints.clear();
+  saveSession();
+  notifyAccountChange();
+}
+
+function requireStudioFrame(event: Electron.IpcMainInvokeEvent) {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame) throw new Error(SIGN_IN_REQUIRED);
+  const source = new URL(frame.url);
+  if (process.env.VITE_DEV_SERVER_URL) {
+    const expected = new URL(process.env.VITE_DEV_SERVER_URL);
+    if (source.origin === expected.origin && source.pathname === expected.pathname) return;
+  } else {
+    source.search = "";
+    source.hash = "";
+    if (source.href === pathToFileURL(path.join(__dirname, "..", "dist", "index.html")).href) return;
+  }
+  throw new Error(SIGN_IN_REQUIRED);
 }
 
 async function readJson(response: Response, fallback = "Request failed.") {
@@ -166,23 +307,6 @@ async function readJson(response: Response, fallback = "Request failed.") {
   return data;
 }
 
-async function validateApiKey(apiKey: string) {
-  const modelsResponse = await fetch(API_BASE + "/v1/models", {
-    headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-  });
-  const models = await readJson(modelsResponse, "The API key was rejected.");
-  let usage: any = null;
-  try {
-    const usageResponse = await fetch(API_BASE + "/api/usage/token/", {
-      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
-    });
-    if (usageResponse.ok) usage = ((await usageResponse.json()) as any).data;
-  } catch {
-    usage = null;
-  }
-  return { models: models?.data || [], usage };
-}
-
 async function publicCatalog(signal: AbortSignal = AbortSignal.timeout(12_000)) {
   const response = await fetch(API_BASE + "/flashapi/api/catalog", { headers: { Accept: "application/json" }, signal });
   const data = await readJson(response, "Could not load catalog.");
@@ -192,6 +316,7 @@ async function publicCatalog(signal: AbortSignal = AbortSignal.timeout(12_000)) 
 async function linkedModelIds(apiKey: string, signal: AbortSignal = AbortSignal.timeout(12_000)): Promise<string[]> {
   const response = await fetch(API_BASE + "/v1/models", {
     signal,
+    redirect: "error",
     headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
   });
   if (!response.ok) {
@@ -203,11 +328,11 @@ async function linkedModelIds(apiKey: string, signal: AbortSignal = AbortSignal.
   return [...new Set<string>(items.map((item: any) => String(item?.id || "").trim()).filter(Boolean))];
 }
 
-function opsHeaders() {
-  if (!session.token || !session.userId) throw new Error("Sign in with your Bf16Tech account first.");
+function opsHeaders(owner: Session) {
+  requireAccount(owner);
   return {
-    Authorization: "Bearer " + session.token,
-    "New-Api-User": String(session.userId),
+    Authorization: "Bearer " + owner.token,
+    "New-Api-User": String(owner.userId),
     Origin: API_BASE,
     Referer: API_BASE + "/",
     Accept: "application/json",
@@ -222,40 +347,40 @@ function getSetCookies(headers: Headers): string[] {
   return single ? [single] : [];
 }
 
-function captureAuthCookies(headers: Headers) {
+function captureAuthCookies(headers: Headers, owner: Session) {
   for (const cookie of getSetCookies(headers)) {
     if (cookie.startsWith("new_api_refresh=")) {
-      session.refreshToken = cookie.split(";")[0].slice("new_api_refresh=".length);
+      owner.refreshToken = cookie.split(";")[0].slice("new_api_refresh=".length);
     }
   }
 }
 
-async function refreshSession() {
-  if (!session.refreshToken) return false;
+async function refreshAccountToken(owner: Session) {
+  if (owner !== session || !owner.refreshToken) return false;
   try {
-    const cookie = "new_api_refresh=" + session.refreshToken + "; new_api_has_session=1";
+    const cookie = "new_api_refresh=" + owner.refreshToken + "; new_api_has_session=1";
     const response = await fetch(API_BASE + "/api/user/auth/refresh", {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
       headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Origin: API_BASE,
-        Referer: API_BASE + "/",
-        Cookie: cookie,
-        ...(session.sessionSid ? { "X-Auth-Session": session.sessionSid } : {}),
+        "Content-Type": "application/json", Accept: "application/json",
+        Origin: API_BASE, Referer: API_BASE + "/", Cookie: cookie,
+        ...(owner.sessionSid ? { "X-Auth-Session": owner.sessionSid } : {}),
       },
       body: "{}",
     });
     if (!response.ok) return false;
     const result: any = await response.json();
-    if (!result?.success || !result?.data?.access_token) return false;
-    session.token = result.data.access_token;
-    session.tokenExpiresAt = Number(result.data.access_expires_at) || undefined;
-    if (result.data.session?.sid) session.sessionSid = result.data.session.sid;
-    if (result.data.user?.id) session.userId = result.data.user.id;
-    if (result.data.user?.username) session.username = result.data.user.username;
-    if (result.data.user?.email) session.email = result.data.user.email;
-    captureAuthCookies(response.headers);
+    const data = result?.data;
+    if (owner !== session || !result?.success || typeof data?.access_token !== "string" ||
+        (data.user?.id !== undefined && data.user.id !== owner.userId)) return false;
+    owner.token = data.access_token;
+    owner.tokenExpiresAt = Number(data.access_expires_at) || undefined;
+    if (data.session?.sid) owner.sessionSid = data.session.sid;
+    if (data.user?.username) owner.username = data.user.username;
+    if (data.user?.email) owner.email = data.user.email;
+    captureAuthCookies(response.headers, owner);
     saveSession();
     return true;
   } catch {
@@ -263,66 +388,97 @@ async function refreshSession() {
   }
 }
 
-async function ensureFreshToken(force = false) {
-  if (!session.token) return false;
-  const now = Math.floor(Date.now() / 1000);
-  if (!force && session.tokenExpiresAt && now < session.tokenExpiresAt - 120) return true;
-  return refreshSession();
+function refreshSession(owner: Session) {
+  const pending = refreshes.get(owner);
+  if (pending) return pending;
+  const request = refreshAccountToken(owner).finally(() => refreshes.delete(owner));
+  refreshes.set(owner, request);
+  return request;
 }
 
-async function opsRequest(pathname: string, init: RequestInit = {}) {
-  const send = async () => fetch(API_BASE + pathname, {
+async function opsRequest(pathname: string, init: RequestInit = {}, owner = session) {
+  requireAccount(owner);
+  const send = () => fetch(API_BASE + pathname, {
     ...init,
-    signal: init.signal || AbortSignal.timeout(12_000),
-    headers: { ...opsHeaders(), ...((init.headers as Record<string, string>) || {}) },
+    redirect: "error",
+    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(12_000)]) : AbortSignal.timeout(12_000),
+    headers: opsHeaders(owner),
   });
-  await ensureFreshToken();
+  if (owner.tokenExpiresAt && Math.floor(Date.now() / 1000) >= owner.tokenExpiresAt - 120) await refreshSession(owner);
   let response = await send();
-  if (response.status === 401 && await refreshSession()) response = await send();
+  if (response.status === 401 && await refreshSession(owner)) {
+    void response.body?.cancel().catch(() => undefined);
+    response = await send();
+  }
+  requireAccount(owner);
+  if (response.status === 401) rejectExpiredAccount(owner);
   return response;
 }
 
-async function accountSummary() {
-  if (session.token && session.userId) {
-    try {
-      const response = await opsRequest("/flashapi/api/portal");
-      const data = await readJson(response, "Could not load account.");
-      return {
-        username: data.username || session.username || "",
-        email: session.email || "",
-        balanceUsd: data.balance?.usd ?? "0",
-        quota: data.balance?.quota ?? 0,
-        hasApiKey: Boolean(session.apiKey),
-        apiKeyMasked: maskKey(session.apiKey),
-      };
-    } catch {
-      // Fall through to API key summary.
-    }
+async function accountSummary(owner = session) {
+  if (owner.token && validId(owner.userId)) {
+    const response = await opsRequest("/flashapi/api/portal", {}, owner);
+    const data = await readJson(response, "Could not load your Bf16Tech account.");
+    requireAccount(owner);
+    return {
+      username: data.username || owner.username || "", email: owner.email || "",
+      balanceUsd: data.balance?.usd ?? "0", quota: data.balance?.quota ?? 0,
+      hasApiKey: Boolean(currentKey(owner)), apiKeyMasked: maskKey(currentKey(owner)?.value),
+    };
   }
-  if (session.apiKey) {
-    try {
-      const response = await fetch(API_BASE + "/api/usage/token/", {
-        headers: { Authorization: "Bearer " + session.apiKey, Accept: "application/json" },
-      });
-      const payload: any = await response.json();
-      const data = payload?.data || {};
-      const available = Number(data.user_quota?.total_available ?? 0);
-      return {
-        username: session.username || data.name || "API key customer",
-        email: session.email || "",
-        balanceUsd: (available / 500000).toFixed(6),
-        quota: available,
-        keyRemainingQuota: Number(data.total_available ?? 0),
-        keyName: data.name || "",
-        modelLimitsEnabled: Boolean(data.model_limits_enabled),
-        hasApiKey: true,
-        apiKeyMasked: maskKey(session.apiKey),
-      };
-    } catch {
-      // Ignore and return minimal summary.
-    }
+  return { username: "", email: "", balanceUsd: "0", quota: 0, hasApiKey: false, apiKeyMasked: "" };
+}
+
+async function accountKeys(owner: Session, signal?: AbortSignal) {
+  const response = await opsRequest("/flashapi/api/keys", { signal }, owner);
+  const data = await readJson(response, "Could not verify the keys in your Bf16Tech account.");
+  requireAccount(owner);
+  if (!Array.isArray(data.items)) throw new Error("Could not verify the keys in your Bf16Tech account.");
+  return data.items.filter((item: any) => item && validId(item.id));
+}
+
+function keyUsable(item: { status?: number; expired_time?: number }) {
+  return item.status === 1 && (item.expired_time === -1 ||
+    (typeof item.expired_time === "number" && item.expired_time > Math.floor(Date.now() / 1000)));
+}
+
+async function confirmOwnedKey(owner: Session, id: number, signal?: AbortSignal) {
+  const keys = await accountKeys(owner, signal);
+  const item = keys.find((key: any) => key.id === id);
+  if (!item || !keyUsable(item)) {
+    if (owner.selectedKeyId === id) clearSelectedKey(owner);
+    throw new ChatFailure("access", item ? "This API key is inactive or expired. Choose an active account key." : UNKNOWN_KEY);
   }
-  return { username: session.username || "", email: session.email || "", balanceUsd: "0", quota: 0, hasApiKey: Boolean(session.apiKey), apiKeyMasked: maskKey(session.apiKey) };
+  return item;
+}
+
+async function connectOwnedKey(owner: Session, id: unknown) {
+  requireAccount(owner);
+  if (!validId(id)) throw new Error(UNKNOWN_KEY);
+  const operation = ++keyOperation;
+  await confirmOwnedKey(owner, id);
+  const response = await opsRequest("/flashapi/api/keys/" + id + "/reveal", { method: "POST", body: "{}" }, owner);
+  if (response.status === 403 || response.status === 404) {
+    void response.body?.cancel().catch(() => undefined);
+    if (owner.selectedKeyId === id) clearSelectedKey(owner);
+    throw new Error(UNKNOWN_KEY);
+  }
+  const data = await readJson(response, "Could not connect this Bf16Tech API key.");
+  requireAccount(owner);
+  if (operation !== keyOperation) throw new Error("The key selection changed. Choose the key again.");
+  if (data.id !== id || typeof data.key !== "string" || !/^sk-[A-Za-z0-9_-]+$/.test(data.key)) throw new Error(UNKNOWN_KEY);
+  stopAccountActivity();
+  owner.selectedKeyId = id;
+  connectedKey = { owner, id, value: data.key };
+  saveSession();
+  notifyAccountChange();
+}
+
+async function verifyConnectedKey(owner: Session, binding: AccountKey, signal?: AbortSignal) {
+  if (currentKey(owner) !== binding) throw new ChatFailure("access", "Connect an API key from your Bf16Tech account.");
+  await confirmOwnedKey(owner, binding.id, signal);
+  if (currentKey(owner) !== binding) throw new ChatFailure("access", "The active account key changed.");
+  signal?.throwIfAborted();
 }
 
 function isWithinRoot(root: string, candidate: string) {
@@ -511,6 +667,7 @@ type ApprovalContext = {
 function denyApprovalsFor(requestId: string) {
   for (const [approvalId, entry] of pendingApprovals) {
     if (entry.requestId === requestId) {
+      clearTimeout(entry.timer);
       entry.resolve(false);
       pendingApprovals.delete(approvalId);
     }
@@ -519,6 +676,7 @@ function denyApprovalsFor(requestId: string) {
 
 function denyAllApprovals() {
   for (const [approvalId, entry] of pendingApprovals) {
+    clearTimeout(entry.timer);
     entry.resolve(false);
     pendingApprovals.delete(approvalId);
   }
@@ -529,7 +687,18 @@ function promptApproval(title: string, detail: string, context?: ApprovalContext
   if (context?.requestId) {
     const approvalId = `appr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     return new Promise<boolean>((resolve) => {
-      pendingApprovals.set(approvalId, { resolve, requestId: context.requestId });
+      const timer = setTimeout(() => {
+        const entry = pendingApprovals.get(approvalId);
+        if (entry) {
+          pendingApprovals.delete(approvalId);
+          entry.resolve(false);
+          logEvent("warn", "approval expired", "request=" + context.requestId + " tool=" + context.toolName);
+          if (!context.sender.isDestroyed()) {
+            context.sender.send("chat:event", { requestId: context.requestId, type: "approval_expired", approvalId });
+          }
+        }
+      }, 180_000);
+      pendingApprovals.set(approvalId, { resolve, requestId: context.requestId, timer });
       const send = (data: any) => {
         if (context.sender.isDestroyed()) return false;
         context.sender.send("chat:event", { requestId: context.requestId, ...data });
@@ -544,6 +713,7 @@ function promptApproval(title: string, detail: string, context?: ApprovalContext
         toolName: context.toolName,
       });
       if (!delivered) {
+        clearTimeout(timer);
         pendingApprovals.delete(approvalId);
         resolve(false);
       }
@@ -705,6 +875,7 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
     }
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.writeFile(target, content, "utf8");
+    broadcastFileChanged(target);
     return { ok: true, path: path.relative(workspaceRoot, target), bytes: Buffer.byteLength(content) };
   }
   if (name === "replace_in_file") {
@@ -719,6 +890,7 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
     }
     const next = args.replace_all === true ? current.split(oldText).join(newText) : current.replace(oldText, newText);
     await fsp.writeFile(target, next, "utf8");
+    broadcastFileChanged(target);
     return { ok: true, path: path.relative(workspaceRoot, target) };
   }
   if (name === "create_directory") {
@@ -738,6 +910,8 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
     }
     await fsp.mkdir(path.dirname(destination), { recursive: true });
     await fsp.rename(source, destination);
+    broadcastFileChanged(source);
+    broadcastFileChanged(destination);
     return { ok: true, from: path.relative(workspaceRoot, source), to: path.relative(workspaceRoot, destination) };
   }
   if (name === "delete_file") {
@@ -747,6 +921,7 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
       return { ok: false, error: "User denied the deletion." };
     }
     await fsp.rm(target, { recursive: true, force: false });
+    broadcastFileChanged(target);
     return { ok: true, path: path.relative(workspaceRoot, target) };
   }
   if (name === "git_status") {
@@ -757,28 +932,36 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
   }
   if (name === "run_project") {
     const root = args.path ? toolPath(args.path) : workspaceRoot;
+    const projectKey = workspaceRoot;
     if (!approval?.autoAllowPowerShell &&
         !(await promptApproval("Start the local project?", root, approval))) {
       return { ok: false, error: "User declined to start the project." };
     }
     const status = await projects.run(root, (state) => {
-      if (approval) sendProject(approval.sender, root, state);
+      if (approval) sendProject(approval.sender, projectKey, state);
     }, (line) => {
-      if (approval) sendProject(approval.sender, root, projects.status(root), line);
+      if (approval) sendProject(approval.sender, projectKey, projects.status(projectKey), line);
       approval?.onOutput(line);
-    }, approval?.signal);
+    }, approval?.signal, projectKey);
     return { ok: status.phase === "ready", ...status };
   }
   if (name === "run_powershell" || name === "run_program") {
     let executable: string;
     let argsList: string[];
+    let env: NodeJS.ProcessEnv | undefined;
     const cwd = args.cwd ? toolPath(args.cwd) : workspaceRoot;
     if (name === "run_program") {
       if (!["php", "node"].includes(args.program) || !Array.isArray(args.args) ||
           args.args.length > 120 || args.args.some((argument: unknown) => typeof argument !== "string" || argument.length > 30_000)) {
         throw new Error("Supply PHP or Node with up to 120 literal string arguments.");
       }
-      executable = args.program === "php" ? await phpProgram() : "node";
+      if (args.program === "php") {
+        executable = await phpProgram();
+      } else {
+        const node = nodeCommand();
+        executable = node.command;
+        env = node.env;
+      }
       argsList = args.args;
     } else {
       const command = String(args.command ?? args.script ?? args.cmd ?? "");
@@ -793,7 +976,7 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
     }
     const seconds = Number.isInteger(args.timeout_seconds) ? Math.max(1, Math.min(180, args.timeout_seconds)) : 60;
     const result = await runProcess(executable, argsList, cwd, seconds * 1000, {
-      signal: approval?.signal, onOutput: approval?.onOutput,
+      signal: approval?.signal, onOutput: approval?.onOutput, env,
     });
     return { ok: result.code === 0, exitCode: result.code, stdout: result.stdout.slice(0, 40000), stderr: result.stderr.slice(0, 12000) };
   }
@@ -809,99 +992,95 @@ function registerIpc() {
     home: os.homedir(),
   }));
 
-  ipcMain.handle("auth:session", async () => {
-    if (session.token) await ensureFreshToken();
+  ipcMain.handle("auth:session", async (event) => {
+    requireStudioFrame(event);
+    const owner = session;
+    if (owner.token && validId(owner.userId)) {
+      try {
+        if (owner.selectedKeyId && !currentKey(owner)) await connectOwnedKey(owner, owner.selectedKeyId);
+        else await accountKeys(owner);
+      } catch {
+        // An expired server session or invalid key is cleared by its ownership check.
+        // Keep the saved selection on transient gateway failures and require verification before chat.
+      }
+    }
     return publicSession();
   });
 
-  ipcMain.handle("auth:login", async (_event, payload: { username: string; password: string }) => {
+  ipcMain.handle("auth:login", async (event, payload: { username: string; password: string }) => {
+    requireStudioFrame(event);
+    const operation = ++accountOperation;
     const response = await fetch(API_BASE + "/api/user/login", {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(12_000),
       headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Origin: API_BASE,
-        Referer: API_BASE + "/",
+        "Content-Type": "application/json", Accept: "application/json",
+        Origin: API_BASE, Referer: API_BASE + "/",
       },
       body: JSON.stringify({ username: payload.username.trim(), password: payload.password }),
     });
     const result = await readJson(response, "Sign in failed.");
     const data = result.data;
-    if (!data?.access_token || !data?.user?.id) throw new Error("The gateway did not return a session.");
-    session = {
-      ...session,
-      token: data.access_token,
-      userId: data.user.id,
-      username: data.user.username || payload.username.trim(),
-      email: data.user.email || "",
-      apiKey: session.apiKey,
-      sessionSid: data.session?.sid,
-      tokenExpiresAt: Number(data.access_expires_at) || undefined,
+    if (operation !== accountOperation) throw new Error("The sign-in attempt was cancelled.");
+    if (typeof data?.access_token !== "string" || !data.access_token || !validId(data?.user?.id)) {
+      throw new Error("The gateway did not return a valid Bf16Tech account session.");
+    }
+    const owner: Session = {
+      workspace: session.workspace, workspaces: session.workspaces,
+      token: data.access_token, userId: data.user.id,
+      username: data.user.username || payload.username.trim(), email: data.user.email || "",
+      sessionSid: data.session?.sid, tokenExpiresAt: Number(data.access_expires_at) || undefined,
     };
-    captureAuthCookies(response.headers);
-    saveSession();
-    return { session: publicSession(), account: await accountSummary() };
+    captureAuthCookies(response.headers, owner);
+    replaceAccount(owner);
+    const account = await accountSummary(owner).catch(() => {
+      requireAccount(owner);
+      logEvent("warn", "Account details unavailable after sign-in");
+      return { username: owner.username || "", email: owner.email || "", balanceUsd: null, quota: null,
+        hasApiKey: false, apiKeyMasked: "" };
+    });
+    return { session: publicSession(), account };
   });
 
-  ipcMain.handle("auth:apiKeyLogin", async (_event, payload: { apiKey: string }) => {
-    const apiKey = String(payload.apiKey || "").trim();
-    if (!apiKey) throw new Error("Enter an API key.");
-    const validation = await validateApiKey(apiKey);
-    resumePoints.clear();
-    session = { apiKey, username: validation.usage?.name || "API key customer", email: "", token: undefined, userId: undefined, workspace: session.workspace };
-    saveSession();
-    return { session: publicSession(), account: await accountSummary() };
-  });
-
-  ipcMain.handle("auth:logout", async () => {
-    for (const chat of chats.values()) chat.abort();
-    resumePoints.clear();
-    denyAllApprovals();
-    try {
-      if (session.token) {
-        const headers: Record<string, string> = {
-          Authorization: "Bearer " + session.token,
-          "Content-Type": "application/json",
-          Origin: API_BASE,
-          Referer: API_BASE + "/",
-          Accept: "application/json",
-        };
-        if (session.sessionSid) headers["X-Auth-Session"] = session.sessionSid;
-        if (session.refreshToken) headers.Cookie = "new_api_refresh=" + session.refreshToken + "; new_api_has_session=1";
-        await fetch(API_BASE + "/api/user/auth/logout", { method: "POST", headers, body: "{}" }).catch(() => null);
-      }
-    } catch { /* best-effort server logout */ }
+  ipcMain.handle("auth:logout", async (event) => {
+    requireStudioFrame(event);
+    accountOperation++;
+    const owner = session;
+    const headers = owner.token && validId(owner.userId) ? opsHeaders(owner) : null;
+    replaceAccount({ workspace: owner.workspace, workspaces: owner.workspaces });
     for (const record of terminals.values()) {
-      try { record.process.kill(); } catch { /* ignore */ }
+      try { record.process.kill(); } catch { /* terminal has already closed */ }
     }
     terminals.clear();
-    session = { workspace: session.workspace };
-    saveSession();
+    if (headers) {
+      const logoutHeaders: Record<string, string> = { ...headers };
+      if (owner.sessionSid) logoutHeaders["X-Auth-Session"] = owner.sessionSid;
+      if (owner.refreshToken) logoutHeaders.Cookie = "new_api_refresh=" + owner.refreshToken + "; new_api_has_session=1";
+      void fetch(API_BASE + "/api/user/auth/logout", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(12_000), headers: logoutHeaders, body: "{}",
+      }).catch(() => undefined);
+    }
     return publicSession();
   });
 
-  ipcMain.handle("auth:setApiKey", async (_event, payload: { apiKey: string }) => {
-    const apiKey = String(payload.apiKey || "").trim();
-    if (!apiKey) throw new Error("Enter an API key.");
-    const validation = await validateApiKey(apiKey);
-    session.apiKey = apiKey;
-    if (!session.username) session.username = validation.usage?.name || "API key customer";
-    saveSession();
-    return { session: publicSession(), account: await accountSummary() };
-  });
+  ipcMain.handle("account:summary", (event) => { requireStudioFrame(event); return accountSummary(); });
 
-  ipcMain.handle("account:summary", () => accountSummary());
-
-  ipcMain.handle("keys:list", async () => {
-    const response = await opsRequest("/flashapi/api/keys");
-    const data = await readJson(response, "Could not load API keys.");
-    return Array.isArray(data.items) ? data.items.map((item: any) => ({
+  ipcMain.handle("keys:list", async (event) => {
+    requireStudioFrame(event);
+    const owner = session;
+    const keys = await accountKeys(owner);
+    return keys.map((item: any) => ({
       id: item.id, name: item.name, status: item.status, unlimited_quota: item.unlimited_quota,
       remain_quota: item.remain_quota, model_limits_enabled: item.model_limits_enabled,
-    })) : [];
+      usable: keyUsable(item), connected: currentKey(owner)?.id === item.id,
+    }));
   });
 
-  ipcMain.handle("keys:create", async (_event, payload: any) => {
+  ipcMain.handle("keys:create", async (event, payload: any) => {
+    requireStudioFrame(event);
+    const owner = session;
+    requireAccount(owner);
     const catalog = await publicCatalog();
     const tiers = tierModels(catalog.map((item: any) => item.model), catalog);
     const selected = Array.isArray(payload.tiers) ? payload.tiers : [];
@@ -911,21 +1090,15 @@ function registerIpc() {
       method: "POST",
       body: JSON.stringify({ name: payload.name, unlimited_quota: payload.unlimited_quota,
         limit_usd: payload.limit_usd, expires_in_days: payload.expires_in_days, models }),
-    });
+    }, owner);
     const data = await readJson(response, "Could not create API key.");
     return { id: data.id ?? data.data?.id };
   });
 
-  ipcMain.handle("keys:reveal", async (_event, payload: { id: number }) => {
-    const response = await opsRequest("/flashapi/api/keys/" + Number(payload.id) + "/reveal", {
-      method: "POST", body: "{}",
-    });
-    const data = await readJson(response, "Could not use this API key.");
-    if (typeof data.key !== "string" || !data.key) throw new Error("No usable API key was returned.");
-    resumePoints.clear();
-    session.apiKey = data.key;
-    saveSession();
-    return { ok: true };
+  ipcMain.handle("keys:connect", async (event, payload: { id: unknown }) => {
+    requireStudioFrame(event);
+    await connectOwnedKey(session, payload?.id);
+    return publicSession();
   });
 
   ipcMain.handle("catalog:list", async () => {
@@ -933,10 +1106,14 @@ function registerIpc() {
     return availableTiers(tierModels(catalog.map((item: any) => item.model), catalog));
   });
 
-  ipcMain.handle("models:list", async () => {
-    if (!session.apiKey) return [];
-    const [allowed, catalog] = await Promise.all([linkedModelIds(session.apiKey), publicCatalog().catch(() => [])]);
-    return availableTiers(tierModels(allowed, catalog));
+  ipcMain.handle("models:list", async (event) => {
+    requireStudioFrame(event);
+    const owner = session;
+    const binding = currentKey(owner);
+    if (!binding) return [];
+    await verifyConnectedKey(owner, binding);
+    const [allowed, catalog] = await Promise.all([linkedModelIds(binding.value), publicCatalog().catch(() => [])]);
+    return currentKey(owner) === binding ? availableTiers(tierModels(allowed, catalog)) : [];
   });
 
   ipcMain.handle("project:status", () => workspaceRoot ? projects.status(workspaceRoot) : { phase: "stopped", message: "" });
@@ -949,7 +1126,11 @@ function registerIpc() {
   });
 
   ipcMain.handle("chat:start", async (event, payload: { requestId: string; resumeFrom?: string; model: ModelTier; messages: any[]; attachments?: unknown; temperature?: number; maxTokens?: number; agent?: boolean; mode?: string; autoAllowPowerShell?: boolean; autoApproveFileChanges?: boolean; autoContinue?: boolean }) => {
-    if (!session.apiKey) throw new Error("Add an API key before starting chat.");
+    requireStudioFrame(event);
+    const owner = session;
+    requireAccount(owner);
+    const binding = currentKey(owner);
+    if (!binding) throw new Error("Connect an API key from your Bf16Tech account before starting chat.");
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(payload.requestId)) throw new Error("Invalid chat request ID.");
     if (payload.model !== "standard" && payload.model !== "uncensored") throw new Error("Choose an available access mode.");
     if (payload.agent && !workspaceRoot) throw new Error("Open a workspace folder first before running plan or agent mode.");
@@ -959,10 +1140,10 @@ function registerIpc() {
     if (writes && writingChat) throw new Error("Another agent is editing the workspace. Use Ask or Plan, or finish that run first.");
     if (writes) writingChat = payload.requestId;
     if (payload.agent) workspaceChats.add(payload.requestId);
-    const key = session.apiKey;
+    const key = binding.value;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60_000)]);
-    chats.set(payload.requestId, controller);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)]);
+    chats.set(payload.requestId, { controller, senderId: event.sender.id });
     const sender = event.sender;
     const send = (data: any) => {
       if (!sender.isDestroyed()) sender.send("chat:event", { requestId: payload.requestId, ...data });
@@ -994,8 +1175,11 @@ function registerIpc() {
       const failedSignatures = new Map<string, number>();
       const readCache = new Map<string, string>();
       let repeatedRounds = 0;
-      const maxRounds = 60;
-      const maxAutoContinues = 3;
+      let identicalBatchRounds = 0;
+      let lastBatchSignature = "";
+      let consecutiveToolFailures = 0;
+      const maxRounds = 36;
+      const maxAutoContinues = 4;
       let autoContinues = 0;
       let toolStep = checkpoint?.steps || 0;
       let lastContinuedAt = toolStep;
@@ -1006,7 +1190,7 @@ function registerIpc() {
       let lastToolFailed = false;
 
       function remember() {
-        if (!model || !conversation.length || session.apiKey !== key) return;
+        if (!model || !conversation.length || currentKey(owner) !== binding) return;
         resumePoints.delete(payload.requestId);
         resumePoints.set(payload.requestId, {
           senderId: sender.id, root, mode, tier: payload.model, model,
@@ -1015,6 +1199,7 @@ function registerIpc() {
         if (resumePoints.size > 10) resumePoints.delete(resumePoints.keys().next().value!);
       }
       try {
+        await verifyConnectedKey(owner, binding, signal);
         const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
         const [allowed, catalog] = await Promise.all([linkedModelIds(key, probeSignal), publicCatalog(probeSignal).catch(() => [])]);
         const choices = tierModels(allowed, catalog)[payload.model];
@@ -1039,9 +1224,11 @@ function registerIpc() {
         for (let step = 0; step < maxRounds; step++) {
           signal.throwIfAborted();
           round = step + 1;
+          if (step > 0) await verifyConnectedKey(owner, binding, signal);
+          if (currentKey(owner) !== binding) throw new ChatFailure("access", "The active account key changed.");
           compactAgentContext(conversation, baseMessages);
-          send({ type: "stage", message: step ? "Reviewing results · round " + (step + 1) : "Waiting for the service…" });
-          const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
+          send({ type: "stage", message: step ? "Reviewing results - round " + (step + 1) : "Waiting for the service..." });
+          const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
           const body: Record<string, any> = {
             model,
             messages: conversation,
@@ -1055,7 +1242,7 @@ function registerIpc() {
             body.tool_choice = "auto";
           }
           const response = await fetch(API_BASE + "/v1/chat/completions", {
-            method: "POST",
+            method: "POST", redirect: "error",
             headers: {
               Authorization: "Bearer " + key,
               "Content-Type": "application/json",
@@ -1111,8 +1298,8 @@ function registerIpc() {
                 if (choice.finish_reason) finishReason = choice.finish_reason;
                 const delta = choice.delta || {};
                 if (typeof delta.content === "string" && delta.content) {
-                  if (!content) send({ type: "stage", message: "Receiving a response…" });
-                  content += delta.content;
+                  if (!content) send({ type: "stage", message: "Receiving a response..." });
+                  if (content.length < 600_000) content += delta.content;
                   if (Date.now() - lastTextAt >= 80) {
                     lastTextAt = Date.now();
                     send({ type: "text", content: redact(content, false) });
@@ -1157,6 +1344,15 @@ function registerIpc() {
             .filter((item) => /^[A-Za-z0-9_-]{1,128}$/.test(item.name))
             .slice(0, 64);
           if (payload.agent && toolCalls.length) {
+            const batchSignature = toolCalls.map((call) => call.name + "|" + call.arguments).sort().join("||");
+            identicalBatchRounds = batchSignature === lastBatchSignature ? identicalBatchRounds + 1 : 0;
+            lastBatchSignature = batchSignature;
+            if (identicalBatchRounds >= 2) {
+              send({ type: "note", content: "Stopped because the agent repeated the same tool calls without making progress. Review the timeline or give a more specific next step.", step: step + 1 });
+              remember();
+              send({ type: "done", finishReason: "incomplete", steps: step + 1 });
+              return;
+            }
             if (content.trim()) send({ type: "note", content: redact(content.trim()), step: step + 1 });
             conversation.push({
               role: "assistant",
@@ -1199,6 +1395,7 @@ function registerIpc() {
                   throw new Error("Tool arguments must be a JSON object.");
                 }
                 let streamedOutput = "";
+                let lastToolOutputAt = 0;
                 const result = await executeAgentTool(call.name, parsed, {
                   requestId: payload.requestId, step: toolStep, toolName: call.name, sender, signal, redact,
                   autoAllowPowerShell: payload.autoAllowPowerShell !== false,
@@ -1207,18 +1404,24 @@ function registerIpc() {
                     const chunk = text.slice(0, Math.max(0, 12_000 - streamedOutput.length));
                     if (!chunk) return;
                     streamedOutput += chunk;
-                    send({ type: "tool_output", output: redact(streamedOutput, false), tool_call_id: call.id });
+                    const now = Date.now();
+                    if (now - lastToolOutputAt >= 90) {
+                      lastToolOutputAt = now;
+                      send({ type: "tool_output", output: redact(streamedOutput, false), tool_call_id: call.id });
+                    }
                   },
                 });
                 output = JSON.stringify(result);
                 ok = !(result && typeof result === "object" && (("ok" in result && result.ok === false) || "error" in result));
                 lastToolFailed = !ok;
+                consecutiveToolFailures = ok ? 0 : consecutiveToolFailures + 1;
                 if (!ok) failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
                 else if (READ_ONLY_AGENT_TOOLS.has(call.name) && readCache.size < 48) readCache.set(signature, output);
                 send({ type: "tool_result", name: call.name, ok, output: redact(output).slice(0, 48_000), durationMs: Date.now() - startedAt, tool_call_id: call.id });
               } catch (error: any) {
                 if (signal.aborted) throw error;
                 lastToolFailed = true;
+                consecutiveToolFailures += 1;
                 failedSignatures.set(signature, (failedSignatures.get(signature) || 0) + 1);
                 output = JSON.stringify({ error: error?.message || "Tool failed." });
                 send({ type: "tool_result", name: call.name, ok: false, output: redact(output), durationMs: Date.now() - startedAt, tool_call_id: call.id });
@@ -1230,8 +1433,10 @@ function registerIpc() {
               signal.throwIfAborted();
             }
             repeatedRounds = reused === toolCalls.length ? repeatedRounds + 1 : 0;
-            if (repeatedRounds >= 3) {
-              send({ type: "note", content: "Paused after repeated reads returned the same results. Review the timeline or give the agent a more specific next step.", step: step + 1 });
+            if (repeatedRounds >= 3 || consecutiveToolFailures >= 6) {
+              send({ type: "note", content: consecutiveToolFailures >= 6
+                ? "Paused after several tool failures in a row. Review the errors and tell the agent how to proceed."
+                : "Paused after repeated reads returned the same results. Review the timeline or give the agent a more specific next step.", step: step + 1 });
               remember();
               send({ type: "done", finishReason: "incomplete", steps: step + 1 });
               return;
@@ -1275,21 +1480,30 @@ function registerIpc() {
         workspaceChats.delete(payload.requestId);
         if (writingChat === payload.requestId) writingChat = "";
       }
-    })();
+    })().catch((error: any) => {
+      logEvent("error", "chat task setup failed", error?.stack || String(error));
+      denyApprovalsFor(payload.requestId);
+      chats.delete(payload.requestId);
+      workspaceChats.delete(payload.requestId);
+      if (writingChat === payload.requestId) writingChat = "";
+      send({ type: "error", message: "Studio could not start this chat request. Try again." });
+    });
     return { started: true };
   });
 
   ipcMain.handle("chat:abort", (_event, payload: { requestId: string }) => {
     denyApprovalsFor(payload.requestId);
-    const controller = chats.get(payload.requestId);
-    if (controller) controller.abort();
-    return { aborted: Boolean(controller) };
+    const entry = chats.get(payload.requestId);
+    if (entry) entry.controller.abort();
+    return { aborted: Boolean(entry) };
   });
 
   ipcMain.handle("chat:approval", (_event, payload: { approvalId: string; allow: boolean }) => {
-    const entry = pendingApprovals.get(String(payload?.approvalId || ""));
+    const id = String(payload?.approvalId || "");
+    const entry = pendingApprovals.get(id);
     if (!entry) return { ok: false, message: "This approval request is no longer active." };
-    pendingApprovals.delete(String(payload.approvalId));
+    clearTimeout(entry.timer);
+    pendingApprovals.delete(id);
     entry.resolve(Boolean(payload.allow));
     return { ok: true };
   });
@@ -1500,7 +1714,7 @@ function registerIpc() {
           terminals.delete(id);
           if (!sender.isDestroyed()) sender.send("terminal:exit", { id });
         });
-        terminals.set(id, { kind: "pty", process: child, shell: shellInfo.label });
+        terminals.set(id, { kind: "pty", process: child, shell: shellInfo.label, senderId: sender.id });
         startedPty = true;
       } catch (error: any) {
         logEvent("warn", "PTY spawn failed; using pipe fallback", error?.message || String(error));
@@ -1526,7 +1740,7 @@ function registerIpc() {
           terminals.delete(id);
           if (!sender.isDestroyed()) sender.send("terminal:exit", { id });
         });
-        terminals.set(id, { kind: "pipe", process: child, shell: shellInfo.label });
+        terminals.set(id, { kind: "pipe", process: child, shell: shellInfo.label, senderId: sender.id });
       } catch (error: any) {
         logEvent("error", "terminal spawn threw", error?.message || String(error));
         if (!sender.isDestroyed()) sender.send("terminal:data", { id, data: "\r\n[terminal error] " + String(error?.message || error) + "\r\n" });
@@ -1567,6 +1781,16 @@ function registerIpc() {
     const url = String(payload.url || "");
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url);
     return false;
+  });
+
+  ipcMain.handle("preview:open", (_event, payload: { url: string }) => {
+    return Boolean(openPreviewWindow(String(payload?.url || "")));
+  });
+
+  ipcMain.handle("preview:close", () => {
+    if (previewWindow && !previewWindow.isDestroyed()) previewWindow.close();
+    previewWindow = null;
+    return true;
   });
 
   ipcMain.handle("app:copyText", (_event, payload: { text: string }) => {
@@ -1627,6 +1851,7 @@ function registerIpc() {
     const kind = payload?.kind;
     let command = "";
     let args: string[] = [];
+    let env: NodeJS.ProcessEnv | undefined;
     if (kind === "file") {
       const target = withinWorkspace(String(payload?.path || ""));
       const ext = path.extname(target).toLowerCase();
@@ -1636,7 +1861,10 @@ function registerIpc() {
         command = shell.command;
         args = shell.args.filter((arg) => arg !== "-NoExit").concat(["-NoProfile", "-NonInteractive", "-File", target]);
       } else if ([".js", ".mjs", ".cjs"].includes(ext)) {
-        command = "node"; args = [target];
+        const node = nodeCommand();
+        command = node.command;
+        env = node.env;
+        args = [target];
       } else if (ext === ".py") {
         command = "python"; args = [target];
       } else if (ext === ".sh") {
@@ -1666,7 +1894,7 @@ function registerIpc() {
     } else {
       throw new Error("Unknown run request.");
     }
-    const result = await runProcess(command, args, workspaceRoot, 120000);
+    const result = await runProcess(command, args, workspaceRoot, 120000, { env });
     const output = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
     return { ok: result.code === 0, code: result.code, output: output || "(no output)" };
   });
@@ -2024,26 +2252,42 @@ function createWindow() {
     return { action: "deny" };
   });
   mainWindow.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  const windowId = mainWindow.webContents.id;
+  const cleanupSender = () => {
+    abortChatsForSender(windowId);
+    denyAllApprovals();
+    for (const [id, record] of terminals) {
+      if (record.senderId !== windowId) continue;
+      try { record.process.kill(); } catch { /* ignore */ }
+      terminals.delete(id);
+    }
+  };
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     logEvent("error", "renderer process gone", JSON.stringify(details));
-    denyAllApprovals();
+    cleanupSender();
     if (details.reason === "clean-exit") return;
     const now = Date.now();
     if (now - rendererRecoveryAt > 60000) rendererRecoveryCount = 0;
     rendererRecoveryAt = now;
     rendererRecoveryCount += 1;
-    if (rendererRecoveryCount <= 2 && mainWindow && !mainWindow.isDestroyed()) {
-      setTimeout(() => { try { mainWindow?.webContents.reload(); } catch { /* ignore */ } }, 700);
+    if (rendererRecoveryCount <= 3 && mainWindow && !mainWindow.isDestroyed()) {
+      setTimeout(() => { try { mainWindow?.webContents.reload(); } catch { /* ignore */ } }, 600 * rendererRecoveryCount);
     }
   });
+  mainWindow.webContents.on("did-start-loading", () => {
+    abortChatsForSender(windowId);
+    denyAllApprovals();
+  });
   mainWindow.on("unresponsive", () => logEvent("warn", "window became unresponsive"));
-  mainWindow.on("closed", () => { denyAllApprovals(); mainWindow = null; });
+  mainWindow.on("closed", () => {
+    cleanupSender();
+    mainWindow = null;
+  });
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
     mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }
-  mainWindow.on("closed", () => { mainWindow = null; });
 }
 
 app.on("child-process-gone", (_event, details) => {

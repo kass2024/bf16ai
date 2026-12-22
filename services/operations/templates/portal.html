@@ -3,21 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Customer console · FlashAPI</title>
-  <link rel="stylesheet" href="/flashapi/assets/ui.css">
-  <script src="/flashapi/assets/portal.js" defer></script>
+  <link rel="icon" type="image/svg+xml" href="/flashapi/assets/favicon.svg">
+  <title>Customer console · Bf16Tech</title>
+  <link rel="stylesheet" href="/flashapi/assets/ui.css?v=20261220-6">
+  <script src="/flashapi/assets/portal.js?v=20261220-6" defer></script>
 </head>
 <body class="app" data-mode="{{ mode }}">
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
-    <p class="side-label eyebrow">Customer console</p>
-    <nav class="side-nav" aria-label="Customer navigation">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
+    <p class="side-label eyebrow">Developer Console</p>
+    <nav class="side-nav" aria-label="Developer console navigation">
       <button type="button" class="nav-item active" data-view="overview">Overview</button>
-      <button type="button" class="nav-item" data-view="keys">API keys</button>
-      <button type="button" class="nav-item" data-view="usage">Usage</button>
-      <button type="button" class="nav-item" data-view="billing">Wallet &amp; payments</button>
-      <button type="button" class="nav-item" data-view="models">Models &amp; pricing</button>
+      <button type="button" class="nav-item" data-view="keys">API Keys</button>
+      <button type="button" class="nav-item" data-view="models">Models</button>
+      <a class="nav-item nav-link" href="/docs">API Docs</a>
+      <button type="button" class="nav-item" data-view="billing">Credits &amp; Wallet</button>
+      <button type="button" class="nav-item" data-view="chat">Chat</button>
+      <button type="button" class="nav-item" data-view="limits">Limits</button>
+      <button type="button" class="nav-item" data-view="usage">Usage Analytics</button>
+      <button type="button" class="nav-item" data-view="referrals">Referrals</button>
+      <button type="button" class="nav-item" data-view="grants">Creator Grants</button>
+      <button type="button" class="nav-item" data-view="gpu">Dedicated GPU</button>
+    </nav>
+    <p class="side-label eyebrow">Settings</p>
+    <nav class="side-nav" aria-label="Settings navigation">
+      <button type="button" class="nav-item" data-view="profile">Profile</button>
+      <button type="button" class="nav-item" data-view="billing-settings">Credits &amp; Billing</button>
+      <button type="button" class="nav-item" data-view="security">Security</button>
     </nav>
     <div class="side-foot">
       <span class="badge">{{ mode }} mode</span>
@@ -36,7 +49,6 @@
         <span class="balance-chip" title="Prepaid wallet balance">
           <span class="eyebrow">Balance</span>
           <strong id="balance-usd">—</strong>
-          <span id="balance-kes"></span>
         </span>
         <button id="refresh" type="button" class="ghost">Refresh</button>
         <button id="sign-out" type="button" class="ghost">Sign out</button>
@@ -50,6 +62,8 @@
           <div class="panel-head"><h2>Quick actions</h2></div>
           <div class="quick-actions">
             <button type="button" data-goto="keys">Create an API key</button>
+            <button type="button" class="ghost" data-goto="models">Choose a model</button>
+            <button type="button" class="ghost" data-goto="chat">Open Chat</button>
             <button type="button" class="ghost" data-goto="billing">Add credit</button>
             <a class="button ghost" href="/docs">Read API docs</a>
             <a class="button ghost" href="/pricing">Compare models</a>
@@ -68,7 +82,7 @@
         <section class="panel">
           <div class="panel-head">
             <h2>Create an API key</h2>
-            <span class="hint">Keys are issued by the FlashAPI gateway. Reveal a key only when you need to copy it.</span>
+            <span class="hint">Keys are issued by the Bf16Tech gateway. Reveal a key only when you need to copy it.</span>
           </div>
           <form id="key-create" class="fields">
             <label>Key name<input name="name" maxlength="40" placeholder="Production backend" required></label>
@@ -76,8 +90,15 @@
             <label class="check"><input name="unlimited_quota" type="checkbox">No spending limit</label>
             <label>Expires in days<input name="expires_in_days" type="number" min="1" max="3650" placeholder="Never"></label>
             <div class="model-picker">
-              <span>Allowed models (none selected means every published model)</span>
-              <div id="key-models" class="checks"></div>
+              <div class="model-picker-head">
+                <span>Allowed models (none selected means every published model)</span>
+                <div class="quick-actions">
+                  <button id="model-all" type="button" class="ghost small">All</button>
+                  <button id="model-clear" type="button" class="ghost small">Clear</button>
+                  <button id="model-uncensored" type="button" class="ghost small">Uncensored only</button>
+                </div>
+              </div>
+              <div id="key-models" class="model-groups"></div>
             </div>
             <button type="submit">Create API key</button>
           </form>
@@ -104,40 +125,72 @@
       <section id="view-billing" class="view" hidden>
         <section class="panel">
           <div class="panel-head">
-            <h2>Add credit</h2>
+            <div>
+              <p class="eyebrow">Buy credit</p>
+              <h2>Top up your wallet</h2>
+            </div>
             <span id="rate-note" class="hint"></span>
           </div>
-          <form id="purchase" class="fields">
-            <label>Wallet credit in USD
-              <select name="units">
-                <option value="1">1</option>
-                <option value="5">5</option>
-                <option value="10">10</option>
-              </select>
-            </label>
-            <label>Payment method
-              <select name="method">
-{% if mode == 'testing' %}
-                <option value="simulated">Simulated payment</option>
-                <option value="daraja">Daraja sandbox</option>
-{% else %}
-                <option value="daraja">M-Pesa prompt</option>
-                <option value="manual">Manual M-Pesa reconciliation</option>
-{% endif %}
-              </select>
-            </label>
-            <button type="submit">Create order</button>
-          </form>
+          <p>Choose a credit package, then choose how to pay: securely by card through Stripe Checkout or with MTM MoMo. Credit is added to your prepaid USD wallet as soon as the payment is confirmed, and it never expires.</p>
+          <div id="packages" class="package-grid" role="radiogroup" aria-label="Credit packages"></div>
+          <div class="pay-methods" role="radiogroup" aria-label="Payment method">
+            <button id="choose-stripe" type="button" class="pay-method selected" role="radio" aria-checked="true">
+              <span class="pay-method-mark stripe-mark" aria-hidden="true">stripe</span>
+              <span class="pay-method-copy"><strong>Card · Stripe</strong><small>Visa, Mastercard, Amex · charged in USD</small></span>
+            </button>
+            <button id="choose-momo" type="button" class="pay-method" role="radio" aria-checked="false">
+              <img src="/flashapi/assets/mtm-momo.svg" alt="MTM MoMo logo" class="momo-logo" width="112" height="38">
+              <span class="pay-method-copy"><strong>MTM MoMo</strong><small>MTN Mobile Money · charged in RWF</small></span>
+            </button>
+          </div>
+          <div id="stripe-pay-panel" class="pay-panel">
+            <div class="quick-actions pay-card-row">
+              <button id="pay-card" type="button">Pay with card</button>
+              <span id="pay-card-hint" class="hint"></span>
+            </div>
+          </div>
+          <div id="momo-pay-panel" class="momo-pay pay-panel" hidden>
+            <div class="momo-pay-head">
+              <img src="/flashapi/assets/mtm-momo.svg" alt="MTM MoMo logo" class="momo-logo" width="120" height="40">
+              <div>
+                <strong>MTM MoMo</strong>
+                <span class="hint">Pay with MTN Mobile Money</span>
+              </div>
+            </div>
+            <form id="momo-form" class="fields">
+              <label>MoMo phone number<input name="phone" inputmode="numeric" autocomplete="tel" placeholder="2507XXXXXXXX" required></label>
+              <button type="submit">Send MoMo prompt</button>
+            </form>
+            <p id="momo-hint" class="hint"></p>
+          </div>
           <p id="order-help" class="hint"></p>
-          <h3>Request an M-Pesa prompt</h3>
-          <form id="initiate" class="fields">
-            <label>Order ID<input name="order_id" required></label>
-            <label>Safaricom number<input name="mobile" inputmode="numeric" placeholder="2547…" required></label>
-            <button type="submit">Request M-Pesa prompt</button>
-          </form>
+{% if mode == 'testing' %}
+          <details id="other-methods">
+            <summary>Testing payment method</summary>
+            <form id="purchase" class="fields">
+              <label>Wallet credit in USD
+                <select name="units">
+                  <option value="1">1</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="25">25</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+              <label>Payment method
+                <select name="method">
+                  <option value="simulated">Simulated payment (testing)</option>
+                </select>
+              </label>
+              <button type="submit">Create test order</button>
+            </form>
+            <p id="purchase-help" class="hint"></p>
+          </details>
+{% endif %}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>Payment history</h2></div>
+          <div class="panel-head"><h2>Payment history</h2><span class="hint">Card and test payments.</span></div>
           <div id="orders"></div>
         </section>
       </section>
@@ -145,10 +198,173 @@
       <section id="view-models" class="view" hidden>
         <section class="panel">
           <div class="panel-head">
+            <div>
+              <p class="eyebrow">Model selection</p>
+              <h2>Choose which model to use</h2>
+            </div>
+            <span class="hint">Uncensored and standard routes in one API.</span>
+          </div>
+          <p>Pick a model to compare its type and pricing, copy its exact model ID, or pre-select it for a new API key.</p>
+          <div class="model-choice-grid">
+            <label>Model<select id="model-select"></select></label>
+            <div id="model-choice" class="choice-card"></div>
+          </div>
+          <div class="quick-actions">
+            <button id="model-copy" type="button" class="ghost">Copy model ID</button>
+            <button id="model-use" type="button">Use in new API key</button>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
             <h2>Models and pricing</h2>
             <span id="catalog-note" class="hint"></span>
           </div>
           <div id="catalog"></div>
+        </section>
+      </section>
+
+      <section id="view-chat" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Playground</p>
+              <h2>Chat with your models</h2>
+            </div>
+            <span class="hint">Uses your active API key and bills your wallet.</span>
+          </div>
+          <p>Choose any published model, including uncensored or standard routes, and chat through your own API key. Usage is billed to your prepaid wallet.</p>
+          <form id="chat-config" class="fields">
+            <label>Model<select id="chat-model" name="model"></select></label>
+            <label>API key<select id="chat-key" name="key_id"></select></label>
+            <label>Max output tokens<input name="max_tokens" type="number" min="1" max="2048" value="512"></label>
+          </form>
+          <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+          <form id="chat-form" class="chat-composer">
+            <label>Message<textarea name="prompt" rows="3" placeholder="Ask something..." required></textarea></label>
+            <div class="quick-actions">
+              <button type="submit">Send message</button>
+              <button id="chat-clear" type="button" class="ghost">Clear chat</button>
+            </div>
+          </form>
+          <p id="chat-usage" class="hint"></p>
+        </section>
+      </section>
+
+      <section id="view-limits" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Account limits</h2><span class="hint">Per-key spending limits, expiry, model access and request limits.</span></div>
+          <div id="limits-summary" class="kpi-grid"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Key limits</h2><span class="hint">Limits apply independently to each API key.</span></div>
+          <div id="limits-keys"></div>
+        </section>
+      </section>
+
+      <section id="view-referrals" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Referrals</h2><span class="hint">Share your code with new customers.</span></div>
+          <p>New customers can apply your referral code before their first credited top-up. Your referral activity is tracked here.</p>
+          <div class="fields">
+            <label>Your referral code<input id="referral-code" readonly></label>
+            <label>Share link<input id="referral-link" readonly></label>
+          </div>
+          <div class="quick-actions"><button id="referral-copy" type="button">Copy share link</button></div>
+          <p id="referral-note" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Apply a referral code</h2></div>
+          <form id="referral-apply" class="fields">
+            <label>Referral code<input name="code" maxlength="16" placeholder="FLXXXXXXXX" required></label>
+            <button type="submit">Apply code</button>
+          </form>
+          <p id="referral-own" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Referred customers</h2></div>
+          <div id="referral-list"></div>
+        </section>
+      </section>
+
+      <section id="view-grants" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Creator Grants</h2><span class="hint">For public creators and open-source projects.</span></div>
+          <p>Tell us about your platform, audience and public work. Approved applications are reviewed manually.</p>
+          <form id="grant-form" class="fields">
+            <label>Platform<input name="platform" maxlength="80" placeholder="YouTube, newsletter, open-source project" required></label>
+            <label>Audience size<input name="audience" maxlength="120" placeholder="25k subscribers" required></label>
+            <label>Public link<input name="link" type="url" maxlength="300" placeholder="https://..." required></label>
+            <label class="span">Notes<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+            <button type="submit">Submit application</button>
+          </form>
+          <p id="grant-note" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Your applications</h2></div>
+          <div id="grant-list"></div>
+        </section>
+      </section>
+
+      <section id="view-gpu" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Dedicated GPU</h2><span class="hint">Tell us about your inference workload.</span></div>
+          <p>Request capacity planning for dedicated GPUs or higher concurrency. Our team reviews each request.</p>
+          <form id="gpu-form" class="fields">
+            <label class="span">Use case<textarea name="use_case" rows="3" maxlength="500" placeholder="Production inference, fine-tuning, agents..." required></textarea></label>
+            <label>Preferred model<input name="model" maxlength="80" placeholder="deepseek/deepseek-v4.1-flash-uncensored"></label>
+            <label>Monthly budget in USD<input name="monthly_budget_usd" type="number" min="0" max="1000000" step="0.01" placeholder="500"></label>
+            <label class="span">Notes<textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+            <button type="submit">Request dedicated GPU</button>
+          </form>
+          <p id="gpu-note" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Your requests</h2></div>
+          <div id="gpu-list"></div>
+        </section>
+      </section>
+
+      <section id="view-profile" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Profile</h2><span class="hint">Account identity and contact details.</span></div>
+          <p id="profile-account" class="hint"></p>
+          <form id="profile-form" class="fields">
+            <label>Display name<input name="display_name" maxlength="80"></label>
+            <label>Company<input name="company" maxlength="120"></label>
+            <label>Country<input name="country" maxlength="80"></label>
+            <label>Billing email<input name="billing_email" type="email" maxlength="160"></label>
+            <button type="submit">Save profile</button>
+          </form>
+          <p id="profile-state" class="hint"></p>
+        </section>
+      </section>
+
+      <section id="view-billing-settings" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Credits &amp; Billing</h2><span class="hint">Billing details, payment method and receipts.</span></div>
+          <p id="billing-stripe-state" class="hint"></p>
+          <form id="billing-form" class="fields">
+            <label>Billing email<input name="billing_email" type="email" maxlength="160"></label>
+            <label>Company<input name="company" maxlength="120"></label>
+            <label>Country<input name="country" maxlength="80"></label>
+            <button type="submit">Save billing details</button>
+          </form>
+          <p id="billing-state" class="hint"></p>
+          <h3>Payment receipts</h3>
+          <div id="billing-list"></div>
+        </section>
+      </section>
+
+      <section id="view-security" class="view" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>Security</h2><span class="hint">API key safety and recent account activity.</span></div>
+          <p>To change your password or enable two-factor authentication, open the native gateway dashboard profile.</p>
+          <div class="quick-actions"><a class="button ghost" href="/dashboard">Open gateway security</a></div>
+          <p class="hint" id="security-state"></p>
+          <h3>API key safety</h3>
+          <div id="security-keys"></div>
+          <h3>Recent account activity</h3>
+          <div id="security-audit"></div>
         </section>
       </section>
     </main>

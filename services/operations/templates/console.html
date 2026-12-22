@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Operations · FlashAPI</title>
+  <link rel="icon" type="image/svg+xml" href="/flashapi/assets/favicon.svg">
+  <title>Operations · Bf16Tech</title>
   <link rel="stylesheet" href="/flashapi/assets/ui.css">
-  <script src="/flashapi/assets/console.js" defer></script>
-  {% if admin %}<script src="/flashapi/assets/finance.js" defer></script>{% endif %}
+  <script src="/flashapi/assets/console.js?v=20261220-5" defer></script>
+  {% if admin %}<script src="/flashapi/assets/finance.js?v=20261220-5" defer></script>{% endif %}
 </head>
 <body class="app" data-admin="true" data-mode="{{ mode }}">
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="/"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
     <p class="side-label eyebrow">Operations</p>
     <nav class="side-nav" aria-label="Operations navigation">
       <button type="button" class="nav-item active" data-view="overview">Overview</button>
@@ -32,7 +33,7 @@
   <div class="main">
     <header class="topbar">
       <div>
-        <p class="eyebrow">FlashAPI operations</p>
+        <p class="eyebrow">Bf16Tech operations</p>
         <h1 id="page-title">Overview</h1>
       </div>
       <div class="topbar-actions">
@@ -62,22 +63,50 @@
       <section id="view-providers" class="view" hidden>
         <section class="panel">
           <div class="panel-head">
+            <h2>bf16.ai account (uncensored models)</h2>
+            <span id="bf16-account-state" class="hint"></span>
+          </div>
+          <p>Configure the separate bf16.ai uncensored inference account. The API key is encrypted at rest and shown only to signed-in administrators. Sync reads the live bf16.ai catalog, per-token USD pricing and <code>bf16.commercial_resale_permitted</code> flag, then applies the resale markup to versioned retail rates. bf16.ai routes hash end-user identifiers into the standard <code>user</code> field and can request settled USD cost reporting.</p>
+          <form id="bf16-account" class="fields">
+            <label>API base URL<input name="base_url" type="url" value="https://api.bf16.ai/v1" required></label>
+            <label>bf16.ai API key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-bf16-v1-… (leave blank to keep current)"></label>
+            <label>Resale markup percent<input name="markup_percent" type="number" min="0" max="10000" step="any" value="100" required></label>
+            <label class="check"><input name="include_cost" type="checkbox" checked>Request settled USD cost with X-BF16-Include-Cost</label>
+            <label class="check"><input name="require_resale" type="checkbox" checked>Only sync models with commercial_resale_permitted=true</label>
+            <button type="submit">Save bf16.ai account</button>
+          </form>
+          <div class="quick-actions">
+            <button id="bf16-sync" type="button" class="ghost">Sync models from bf16.ai</button>
+            <button id="bf16-balance" type="button" class="ghost">Check balance &amp; concurrency</button>
+          </div>
+          <p id="bf16-detail" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
             <h2>DeepSeek main account</h2>
             <span id="deepseek-account-state" class="hint"></span>
           </div>
-          <p>Set the DeepSeek platform API key once for every DeepSeek route. The key is encrypted at rest and never returned to the browser.</p>
+          <p>Set the DeepSeek platform API key once for every DeepSeek route. The key is encrypted at rest and shown only to signed-in administrators.</p>
           <form id="deepseek-account" class="fields">
             <label>Base URL<input name="base_url" type="url" placeholder="https://api.deepseek.com" value="https://api.deepseek.com" required></label>
-            <label>DeepSeek API key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-…" required></label>
+            <label>DeepSeek API key<input name="api_key" type="password" autocomplete="new-password" placeholder="sk-… (leave blank to keep current)"></label>
             <button type="submit">Save DeepSeek account</button>
           </form>
+          <div class="account-credit" aria-live="polite">
+            <div>
+              <span class="eyebrow">Main account credit balance</span>
+              <strong id="deepseek-balance">Checking...</strong>
+              <small id="deepseek-balance-meta" class="hint"></small>
+            </div>
+            <button id="deepseek-balance-refresh" type="button" class="ghost small">Refresh balance</button>
+          </div>
         </section>
         <section class="panel">
           <div class="panel-head">
             <h2>Add or edit an AI provider</h2>
             <span class="hint">Enter prices in USD per million tokens.</span>
           </div>
-          <p>Save the upstream connection and prices, then apply the model to the gateway so the relay accepts it. Published routes support text chat, streaming, thinking mode and reasoning effort, function and DeepSeek web tools, vision image and file blocks, JSON output, stop sequences, logprobs, safety checks, conversation titles, user isolation and chat prefix completion on a <code>/beta</code> base URL.</p>
+          <p>Save the upstream connection and prices, then apply the model to the gateway so the relay accepts it. Published routes support text chat, streaming, reasoning effort, function and DeepSeek web tools, vision image and file blocks, JSON object or JSON schema output, stop sequences, logprobs, safety checks, conversation titles, user isolation and chat prefix completion on a <code>/beta</code> base URL.</p>
           <form id="provider" class="fields">
             <label>Route slug<input name="slug" placeholder="deepseek-flash" required></label>
             <label>Provider name<input name="display_name" placeholder="DeepSeek" required></label>
@@ -119,12 +148,52 @@
 
       <section id="view-payments" class="view" hidden>
         <section class="panel">
+          <div class="panel-head">
+            <div class="momo-admin-title">
+              <img src="/flashapi/assets/mtm-momo.svg" alt="MTM MoMo logo" class="momo-logo" width="112" height="38">
+              <h2>MTM MoMo payments</h2>
+            </div>
+            <span id="momo-state" class="hint"></span>
+          </div>
+          <p>Connect MTN Mobile Money through the MoPay API. The customer receives a MoMo PIN prompt on their phone, and the wallet is credited after the gateway confirms settlement. The receiver number can be changed at any time.</p>
+          <form id="momo-settings" class="fields">
+            <label class="check"><input name="enabled" type="checkbox">Enable MTM MoMo payments</label>
+            <label>API base URL<input name="server_base_url" type="url" placeholder="http://41.186.14.66:443" required></label>
+            <label>Account ID<input name="account_id" maxlength="120"></label>
+            <label>Auth key<input name="auth_key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></label>
+            <label>Bearer token<input name="bearer_token" type="password" autocomplete="new-password" placeholder="Optional; leave blank to keep current"></label>
+            <label>Relay proxy token<input name="relay_token" type="password" autocomplete="new-password" placeholder="Optional; leave blank to keep current"></label>
+            <label>Category<input name="category" maxlength="30" value="BIZAO"></label>
+            <label>Receiver MoMo number<input name="receiver_account_no" maxlength="20" placeholder="2507XXXXXXXX" required></label>
+            <label>RWF per USD<input name="rwf_per_usd" type="number" min="0.0001" max="100000" step="0.0001" required></label>
+            <label>Country code<input name="country_code" maxlength="4" value="rw"></label>
+            <label>Mobile network<input name="mno" maxlength="20" value="mtn"></label>
+            <label>Payment title<input name="payment_title" maxlength="80" placeholder="Bf16Tech prepaid credit"></label>
+            <label>Payment details<input name="payment_details" maxlength="120" placeholder="Authorized customer wallet top up"></label>
+            <button type="submit">Save MTM MoMo settings</button>
+          </form>
+          <p id="momo-admin-detail" class="hint"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>Card payments (Stripe)</h2><span id="stripe-state" class="hint"></span></div>
+          <p>Connect Stripe Checkout to accept card payments in USD from customers worldwide. The secret key and webhook signing secret are encrypted at rest and shown only to signed-in administrators.</p>
+          <form id="stripe-settings" class="fields">
+            <label class="check"><input name="enabled" type="checkbox">Enable card payments</label>
+            <label>Publishable key<input name="publishable_key" placeholder="pk_test_… or pk_live_…" maxlength="260" required></label>
+            <label>Secret key<input name="secret_key" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></label>
+            <label>Webhook signing secret<input name="webhook_secret" type="password" autocomplete="new-password" placeholder="Leave blank to keep current"></label>
+            <label>Price per USD credit unit (cents)<input name="unit_amount_minor" type="number" min="50" max="100000" step="1" value="100" required></label>
+            <button type="submit">Save card payment settings</button>
+          </form>
+          <p id="stripe-webhook" class="hint"></p>
+        </section>
+        <section class="panel">
           <div class="panel-head"><h2>Payments and reconciliation</h2></div>
-          <p>Verify a merchant receipt and credit the native wallet. Simulation orders are credited with a synthetic receipt.</p>
+          <p>Verify an order receipt and credit the native wallet. Simulation orders are credited with a synthetic receipt.</p>
           <h3>Verify and credit</h3>
           <form id="settlement" class="fields">
             <label>Order ID<input name="order_id" required></label>
-            <label>Verified M-Pesa receipt<input name="receipt"></label>
+            <label>Verified receipt<input name="receipt"></label>
             <label>Merchant statement reference<input name="evidence"></label>
             <button type="submit">Verify and credit wallet</button>
           </form>
@@ -147,7 +216,7 @@
             <h2>Email delivery (SMTP)</h2>
             <span class="hint">Used by the gateway for verification and password-reset emails.</span>
           </div>
-          <p>Outgoing mail is sent with the configured SMTP account. The sender header uses the display name and From address below. The password is stored privately and never returned to the browser.</p>
+          <p>Outgoing mail is sent with the configured SMTP account. The sender header uses the display name and From address below. The password is stored encrypted and shown only to signed-in administrators.</p>
           <form id="email-settings" class="fields">
             <label>SMTP host<input name="host" placeholder="mail.privateemail.com" required></label>
             <label>SMTP port<input name="port" type="number" min="1" max="65535" value="465" required></label>

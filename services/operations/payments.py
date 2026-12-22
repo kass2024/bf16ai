@@ -1,80 +1,34 @@
-"""M-Pesa checkout evidence and native New API wallet settlement."""
-import base64
-from datetime import datetime, timedelta, timezone
+"""Card (Stripe Checkout) payments with native New API wallet settlement."""
 from decimal import Decimal
-import hashlib
-import json
-import os
 import re
-import secrets
-import urllib.request
 from uuid import UUID, uuid4
 
 from flask import abort
-from psycopg.types.json import Jsonb
 
-import finance
 import gateway
+import stripepay
 from providers import MODE
 from store import audit, transaction
 
-PACKAGES = (1, 5, 10)
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-DARAJA = urllib.request.build_opener(NoRedirect())
+PACKAGES = (1, 5, 10, 25, 50, 100)
+METHODS = {"simulated", "stripe", "momo"}
 
 
 def uuid_arg(value):
+    if isinstance(value, UUID):
+        return value
     try:
         return UUID(value)
     except (TypeError, ValueError, AttributeError):
         abort(404, "Payment order not found.")
 
 
-def daraja(route, fields):
-    prefix = "DARAJA_SANDBOX_" if MODE == "testing" else "DARAJA_LIVE_"
-    base = "https://sandbox.safaricom.co.ke" if MODE == "testing" else "https://api.safaricom.co.ke"
-    try:
-        key, secret, shortcode, passkey = (os.environ[prefix + item] for item in (
-            "CONSUMER_KEY", "CONSUMER_SECRET", "SHORTCODE", "PASSKEY",
-        ))
-        if not all((key, secret, shortcode, passkey)) or not shortcode.isdigit():
-            raise KeyError("Daraja credentials")
-    except KeyError:
-        abort(503, "Daraja credentials are not configured for this environment.")
-    timestamp = datetime.now(timezone(timedelta(hours=3))).strftime("%Y%m%d%H%M%S")
-    auth = "Basic " + base64.b64encode(f"{key}:{secret}".encode()).decode()
-    with DARAJA.open(urllib.request.Request(
-        base + "/oauth/v1/generate?grant_type=client_credentials", headers={"Authorization": auth},
-    ), timeout=10) as response:
-        token = json.load(response)["access_token"]
-    body = dict(fields, BusinessShortCode=shortcode, Timestamp=timestamp)
-    body["Password"] = base64.b64encode(f"{shortcode}{passkey}{timestamp}".encode()).decode()
-    if route == "initiate":
-        body["PartyB"] = shortcode
-        body["TransactionType"] = os.environ.get(prefix + "TRANSACTION_TYPE", "CustomerPayBillOnline")
-        path = "/mpesa/stkpush/v1/processrequest"
-    else:
-        path = "/mpesa/stkpushquery/v1/query"
-    request = urllib.request.Request(
-        base + path, data=json.dumps(body).encode(),
-        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-    )
-    with DARAJA.open(request, timeout=14) as response:
-        return json.load(response)
-
-
-def require_payment_mode(db, method):
+def require_payment_mode(db, method, creating=True):
+    if method not in METHODS:
+        abort(400, "Choose an available payment method.")
     if MODE == "testing":
-        if method == "manual":
-            abort(409, "Use simulation or Daraja sandbox in testing mode.")
-        if method == "daraja" and os.environ.get("DARAJA_SANDBOX_ENABLED") != "true":
-            abort(403, "The Daraja sandbox is disabled.")
+        if method == "stripe" and creating and not stripepay.ready(db)[0]:
+            abort(403, "Card payments are not configured yet.")
         return
     status = db.execute("SELECT * FROM flashops.launch_gate").fetchone()
     if (method == "simulated" or status["install_mode"] != "commercial"
@@ -83,92 +37,119 @@ def require_payment_mode(db, method):
 
 
 def create_order(customer, units, method):
-    if type(units) is not int or units not in PACKAGES or method not in {"simulated", "daraja", "manual"}:
-        abort(400, "Choose an available payment package and method.")
+    if type(units) is not int or units not in PACKAGES or method not in METHODS:
+        abort(400, "Choose an available credit package and payment method.")
     order_id = uuid4()
     with transaction() as db:
         require_payment_mode(db, method)
-        configured = finance.wallet_rate(db)
-        rate = configured["kes_per_usd"] if configured else Decimal(os.environ.get("OPS_WALLET_KES_RATE") or ("150" if MODE == "testing" else "0"))
-        quote = rate * 100 * units
-        if not 0 < rate <= 10000 or quote < 100 or quote != quote.to_integral_value() or (method == "daraja" and quote % 100):
-            abort(409, "The configured rate cannot quote this package exactly in the payment currency.")
-        minor = int(quote)
+        if method == "stripe":
+            ready_value, unit = stripepay.ready(db)
+            if not ready_value:
+                abort(403, "Card payments are not configured yet.")
+            minor, currency, rate = unit * units, "USD", Decimal(1)
+        elif method == "momo":
+            import momo
+            ready_value, quote = momo.quote(db, units)
+            if not ready_value or not quote:
+                abort(403, "MTM MoMo payments are not configured yet.")
+            minor, currency, rate = quote["minor"], quote["currency"], quote["rate"]
+        else:
+            minor, currency, rate = 100 * units, "USD", Decimal(1)
         db.execute(
-            """INSERT INTO flashops.payment_order (order_id,user_id,mode,method,kes_minor,wallet_units,rate_kes_per_usd)
-               VALUES (%s,%s,%s,%s,%s,%s,%s)""",
-            (order_id, customer, MODE, method, minor, units, rate),
+            """INSERT INTO flashops.payment_order (order_id,user_id,mode,method,kes_minor,wallet_units,rate_kes_per_usd,currency)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (order_id, customer, MODE, method, minor, units, rate, currency),
         )
         audit(db, "payment.order_created", customer, str(order_id), method)
-    return {"order_id": str(order_id), "kes_minor": minor, "state": "pending"}
+    return {"order_id": str(order_id), "amount_minor": minor, "currency": currency, "state": "pending"}
 
 
-def initiate(order_id, customer, mobile):
-    if not isinstance(mobile, str) or not re.fullmatch(r"254[17][0-9]{8}", mobile):
-        abort(400, "Use the Safaricom number in 254 format.")
+def stripe_checkout(order_id, customer, email, origin, cipher):
     order_id = uuid_arg(order_id)
-    callback_base = os.environ.get("OPS_CALLBACK_ORIGIN", "")
-    if callback_base != "https://bf16.tech":
+    if origin != "https://bf16.tech":
         abort(503, "The verified HTTPS callback origin has not been configured.")
-    callback = secrets.token_urlsafe(32)
-    callback_hash = hashlib.sha256(callback.encode()).hexdigest()
     with transaction() as db:
-        require_payment_mode(db, "daraja")
         order = db.execute(
-            """UPDATE flashops.payment_order SET state='initiating',callback_token_hash=%s
-               WHERE order_id=%s AND user_id=%s AND mode=%s AND method='daraja' AND state='pending' RETURNING *""",
-            (callback_hash, order_id, customer, MODE),
+            """SELECT * FROM flashops.payment_order WHERE order_id=%s AND user_id=%s AND mode=%s AND method='stripe' FOR UPDATE""",
+            (order_id, customer, MODE),
         ).fetchone()
         if not order:
-            abort(409, "This order is not available for initiation.")
+            abort(409, "This order is not available for card checkout.")
+        if order["state"] != "pending":
+            abort(409, "Only a pending order can start a card payment.")
+        ready_value, unit = stripepay.ready(db)
+        if not ready_value:
+            abort(403, "Card payments are not configured yet.")
+        if order["currency"] != "USD" or order["kes_minor"] != unit * order["wallet_units"]:
+            abort(409, "This order was created at a different card price. Create a new order.")
+        settings = stripepay.load(db, cipher)
     try:
-        response = daraja("initiate", {
-            "Amount": order["kes_minor"] // 100, "PartyA": mobile, "PhoneNumber": mobile,
-            "CallBackURL": callback_base + "/flashapi/mpesa/callback/" + callback,
-            "AccountReference": str(order_id).replace("-", "")[:12], "TransactionDesc": "FlashAPI",
-        })
-        checkout = response.get("CheckoutRequestID", "")
-        if str(response.get("ResponseCode")) != "0" or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", checkout):
-            raise ValueError("Daraja did not acknowledge checkout.")
-    except (OSError, ValueError, KeyError):
-        # The provider may already have accepted a timed-out checkout.
-        with transaction() as db:
-            db.execute("UPDATE flashops.payment_order SET state='review' WHERE order_id=%s", (order_id,))
-        abort(502, "Delivery is uncertain. Review this order before requesting another prompt.")
+        session = stripepay.create_checkout(settings, order, email, origin)
+    except stripepay.StripeError as error:
+        abort(502, str(error))
     with transaction() as db:
-        db.execute("UPDATE flashops.payment_order SET checkout_id=%s,state='review' WHERE order_id=%s", (checkout, order_id))
-    return {"order_id": str(order_id), "state": "review"}
+        updated = db.execute(
+            """UPDATE flashops.payment_order SET stripe_session_id=%s
+               WHERE order_id=%s AND state='pending' AND (stripe_session_id IS NULL OR stripe_session_id=%s) RETURNING order_id""",
+            (session["id"], order_id, session["id"]),
+        ).fetchone()
+        if not updated:
+            abort(409, "A different card checkout already started for this order.")
+        audit(db, "payment.stripe_checkout_created", customer, str(order_id))
+    return {"order_id": str(order_id), "session_id": session["id"], "url": session["url"], "state": "pending"}
 
 
-def note_callback(token, payload):
-    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
-        return
-    try:
-        body = payload["Body"]["stkCallback"]
-        checkout = body["CheckoutRequestID"]
-        status = int(body["ResultCode"])
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", checkout) or not 0 <= status < 2**31:
-            return
-        entries = {item["Name"]: item.get("Value") for item in body.get("CallbackMetadata", {}).get("Item", [])}
-        receipt = str(entries.get("MpesaReceiptNumber") or "").upper()
-        if not re.fullmatch(r"[A-Z0-9]{8,20}", receipt):
-            receipt = None
-        amount = entries.get("Amount")
-        minor = int(Decimal(str(amount)) * 100) if isinstance(amount, (float, int)) else None
-        if minor is not None and not 0 < minor <= 100_000_000:
-            return
-    except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
-        return
-    digest = hashlib.sha256(token.encode()).hexdigest()
+def sync_stripe_pending(orders, cipher, admin_identity):
+    """Confirm any paid pending Stripe checkouts for the listed orders (webhook fallback)."""
+    pending = [
+        order for order in orders
+        if order.get("method") == "stripe" and order.get("state") in {"pending", "review"} and order.get("stripe_session_id")
+    ]
+    if not pending:
+        return False
     with transaction() as db:
-        db.execute(
-            """UPDATE flashops.payment_order SET observation=%s
-               WHERE callback_token_hash=%s AND method='daraja' AND mode=%s AND state IN ('initiating','review')
-               AND (checkout_id=%s OR checkout_id IS NULL)
-               AND (observation IS NULL OR observation->>'checkout_id'=%s)""",
-            (Jsonb({"checkout_id": checkout, "result": status, "receipt": receipt, "kes_minor": minor}),
-             digest, MODE, checkout, checkout),
-        )
+        ready_value, _unit = stripepay.ready(db)
+        if not ready_value:
+            return False
+        settings = stripepay.load(db, cipher)
+    changed = False
+    for order in pending[:5]:
+        try:
+            session = stripepay.retrieve_session(settings, order["stripe_session_id"])
+        except stripepay.StripeError:
+            continue
+        status = session.get("status")
+        if session.get("payment_status") == "paid" or (status == "complete" and session.get("payment_status") == "no_payment_required"):
+            try:
+                fulfill_stripe(order["order_id"], order["stripe_session_id"], session.get("payment_intent") or "", admin_identity)
+                changed = True
+            except Exception:
+                continue
+        elif status == "expired":
+            with transaction() as db:
+                db.execute(
+                    "UPDATE flashops.payment_order SET state='failed' WHERE order_id=%s AND state='pending' AND stripe_session_id=%s",
+                    (order["order_id"], order["stripe_session_id"]),
+                )
+            changed = True
+    return changed
+
+
+def fulfill_stripe(order_id, session_id, payment_intent, identity):
+    order_id = uuid_arg(order_id)
+    receipt, evidence = stripepay.receipt_for(session_id)
+    with transaction() as db:
+        order = db.execute(
+            "SELECT * FROM flashops.payment_order WHERE order_id=%s AND mode=%s FOR UPDATE", (order_id, MODE)
+        ).fetchone()
+        if not order or order["method"] != "stripe":
+            abort(404, "Stripe order was not found in this mode.")
+        if order["stripe_session_id"] and order["stripe_session_id"] != session_id:
+            abort(409, "The Stripe checkout session does not match this order.")
+        if payment_intent and not order["stripe_payment_intent"]:
+            db.execute("UPDATE flashops.payment_order SET stripe_payment_intent=%s WHERE order_id=%s", (payment_intent, order_id))
+        db.execute("UPDATE flashops.payment_order SET stripe_session_id=%s WHERE order_id=%s AND stripe_session_id IS NULL", (session_id, order_id))
+    return settle(order_id, identity, receipt, evidence)
 
 
 def settle(order_id, identity, receipt, evidence):
@@ -181,7 +162,7 @@ def settle(order_id, identity, receipt, evidence):
         ).fetchone()
         if not order:
             abort(404, "Order was not found in this mode.")
-        require_payment_mode(db, order["method"])
+        require_payment_mode(db, order["method"], creating=False)
         simulated = order["method"] == "simulated"
         receipt = ("SIM" + order_id.hex[:16]).upper() if simulated else str(receipt or "").strip().upper()
         evidence = "operator simulation" if simulated else str(evidence or "").strip()
@@ -193,19 +174,14 @@ def settle(order_id, identity, receipt, evidence):
             return {"state": "credited", "receipt": receipt}
         if order["state"] not in {"pending", "review", "verified"}:
             abort(409, "The order cannot be credited.")
-        checkout = order["checkout_id"]
-        if order["method"] == "daraja":
-            observed = order["observation"] or {}
-            if (not checkout or observed.get("checkout_id") != checkout or observed.get("result") != 0
-                    or observed.get("receipt") != receipt or observed.get("kes_minor") != order["kes_minor"]):
-                abort(409, "Daraja callback evidence does not match the order and merchant receipt.")
-            if order["state"] != "verified":
-                try:
-                    result = daraja("query", {"CheckoutRequestID": checkout})
-                except (OSError, ValueError, KeyError):
-                    abort(502, "Daraja verification could not be completed.")
-                if str(result.get("ResultCode")) != "0" or result.get("CheckoutRequestID") != checkout:
-                    abort(409, "Daraja status has not confirmed this checkout.")
+        if order["method"] == "stripe":
+            if not order["stripe_session_id"]:
+                abort(409, "Start the card checkout before crediting this order.")
+            expected_receipt, expected_evidence = stripepay.receipt_for(order["stripe_session_id"])
+            if receipt != expected_receipt or evidence != expected_evidence:
+                abort(409, "Card payments are credited from confirmed Stripe checkout evidence.")
+        if order["method"] == "momo" and not order["momo_transaction_id"]:
+            abort(409, "Start the MTM MoMo prompt before crediting this order.")
         user = db.execute(
             "SELECT role,status FROM public.users WHERE id=%s AND deleted_at IS NULL", (order["user_id"],)
         ).fetchone()

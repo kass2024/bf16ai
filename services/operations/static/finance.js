@@ -39,8 +39,8 @@ async function refreshFinance(populateEditor = false) {
     (report.costs.unknown_requests ? " " + report.costs.unknown_requests + " attempt(s) lack usable cost evidence." : "") +
     (report.unmatched_bills ? " " + report.unmatched_bills + " wallet charge(s) lack a linked attempt." : "");
   table(get("finance-summary"), ["Measure", "Amount"], [
-    ["Verified customer deposits", "KES " + report.deposits_kes],
-    ["Recorded customer refunds", "KES " + report.refunds_kes],
+    ["Verified customer deposits", usd(report.deposits_usd)],
+    ["Recorded customer refunds", usd(report.refunds_usd)],
     ["Earned revenue", usd(report.earned_usd)],
     ["Simulated wallet charges", usd(report.simulated_debits_usd)],
     ["Upstream cost used in this report", usd(report.costs.applied_cost)],
@@ -55,7 +55,6 @@ async function refreshFinance(populateEditor = false) {
     ["Outstanding customer wallet balances now", usd(report.balances.current_customer_wallet_usd)],
     ["Cash-backed balance supported by recorded activity", usd(report.balances.cash_backed_supported_usd)],
     ["Cash ledger amount requiring wallet reconciliation", usd(report.balances.unmatched_cash_usd)],
-    ["Current approved KES per USD", report.fx?.kes_per_usd || "Unconfigured"],
   ]);
   table(get("finance-alerts"), ["Alert", "Provider", "Detail"], report.alerts.map(row => [
     row.type, row.provider || "All", row.detail,
@@ -108,7 +107,7 @@ if (get("finance")) {
     await refreshFinance(true);
     notice("Rate revision saved. Apply model pricing in the gateway.");
   });
-  for (const action of ["fx","thresholds","calendar","entry","statements"]) {
+  for (const action of ["thresholds","calendar","entry","statements"]) {
     onForm("finance-" + action, async (values) => {
       await json("/flashapi/api/finance/" + action, values);
       await refreshFinance();

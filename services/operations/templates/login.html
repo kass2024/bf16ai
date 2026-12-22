@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in · FlashAPI</title>
+  <link rel="icon" type="image/svg+xml" href="/flashapi/assets/favicon.svg">
+  <title>Sign in · Bf16Tech</title>
   <link rel="stylesheet" href="/flashapi/assets/ui.css">
-  <script src="/flashapi/assets/login.js" defer></script>
+  <script src="/flashapi/assets/login.js?v=20261222" defer></script>
 </head>
 <body class="auth-body">
 <main class="auth">
   <section class="auth-hero">
-    <a class="brand" href="/" aria-label="FlashAPI homepage"><span class="mark" aria-hidden="true">F</span>FlashAPI</a>
+    <a class="brand" href="/" aria-label="Bf16Tech homepage"><span class="mark" aria-hidden="true">B</span>Bf16Tech</a>
     <div>
       <span class="badge ok">OpenAI-compatible gateway</span>
       <h1>One API for <span>every AI model.</span></h1>
       <p>Sign in once to manage your prepaid wallet, API keys, usage and payments. Administrators use the same sign-in and are taken to the operations console.</p>
       <ul class="auth-points">
-        <li>Prepaid wallet with token-level billing in USD and KES.</li>
+        <li>Prepaid wallet with USD billing and secure card checkout.</li>
         <li>API keys with spending limits, expiry and model restrictions.</li>
         <li>Streaming chat completions through an OpenAI-compatible endpoint.</li>
         <li>Real-time usage and payment history in one console.</li>
@@ -31,7 +32,6 @@
   </section>
   <section class="auth-card">
     <div class="auth-card-inner">
-      <p class="auth-mode"><span id="mode-badge" class="badge">{{ 'testing mode' if mode == 'testing' else 'commercial mode' }}</span></p>
       <div class="auth-tabs" role="tablist" aria-label="Account">
         <button id="tab-signin" type="button" role="tab" aria-selected="true" class="active">Sign in</button>
         <button id="tab-signup" type="button" role="tab" aria-selected="false">Create account</button>
@@ -40,8 +40,8 @@
 
       <form id="sign-in" class="auth-form">
         <h2>Welcome back</h2>
-        <label>Username or email<input name="username" autocomplete="username" required minlength="2" maxlength="60"></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <label>Username or email<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required minlength="2" maxlength="60"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
         <button type="submit">Sign in</button>
         <details>
           <summary>Use an existing console access token</summary>
@@ -58,14 +58,14 @@
         <h2>Create your account</h2>
         <label>Username<input name="username" autocomplete="username" required minlength="2" maxlength="20"></label>
         <label>Email<input name="email" type="email" autocomplete="email" required maxlength="50"></label>
-        <div class="code-row">
+        <div id="verification-row" class="code-row" hidden>
           <label>Verification code<input name="code" inputmode="numeric" maxlength="10" placeholder="6-digit code"></label>
           <button id="send-code" type="button" class="ghost">Send code</button>
         </div>
         <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
         <label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
         <button type="submit">Create account</button>
-        <p class="hint">We email a verification code to confirm your address. Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.</p>
+        <p class="hint">Registration creates a customer account with an empty prepaid wallet; add credit in the console before sending requests.</p>
       </form>
     </div>
   </section>

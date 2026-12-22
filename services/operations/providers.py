@@ -1,5 +1,6 @@
 """Narrow, budgeted OpenAI-compatible upstream forwarding."""
 from decimal import Decimal, InvalidOperation
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -257,7 +258,7 @@ def _number(value, low, high, name):
     return value
 
 
-def chat_payload(body, model):
+def chat_payload(body, model, hash_user=False):
     if not isinstance(body, dict) or not isinstance(body.get("messages"), list):
         raise ValueError("A chat messages array is required.")
     messages = body["messages"]
@@ -289,8 +290,8 @@ def chat_payload(body, model):
         payload["thinking"] = {"type": thinking["type"]}
     effort = body.get("reasoning_effort")
     if effort is not None:
-        if not isinstance(effort, str) or effort not in {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
-            raise ValueError("reasoning_effort must be none, low, high or max.")
+        if not isinstance(effort, str) or effort not in {"off", "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}:
+            raise ValueError("reasoning_effort must be off, none, low, medium, high, xhigh or max.")
         payload["reasoning_effort"] = effort
     if body.get("temperature") is not None:
         payload["temperature"] = _number(body["temperature"], 0, 2, "temperature")
@@ -301,9 +302,15 @@ def chat_payload(body, model):
 
     response_format = body.get("response_format")
     if response_format is not None:
-        if not isinstance(response_format, dict) or response_format.get("type") not in {"text", "json_object"}:
-            raise ValueError("response_format must be text or json_object.")
-        payload["response_format"] = {"type": response_format["type"]}
+        if not isinstance(response_format, dict) or response_format.get("type") not in {"text", "json_object", "json_schema"}:
+            raise ValueError("response_format must be text, json_object or json_schema.")
+        if response_format["type"] == "json_schema":
+            schema = response_format.get("json_schema")
+            if not isinstance(schema, dict) or len(json.dumps(schema, separators=(",", ":"))) > 100_000:
+                raise ValueError("json_schema response_format needs a JSON schema object up to 100 KB.")
+            payload["response_format"] = {"type": "json_schema", "json_schema": schema}
+        else:
+            payload["response_format"] = {"type": response_format["type"]}
     stop = body.get("stop")
     if stop is not None:
         stops = [stop] if isinstance(stop, str) else stop
@@ -355,6 +362,12 @@ def chat_payload(body, model):
         if not isinstance(user_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,512}", user_id):
             raise ValueError("user_id may contain up to 512 ASCII letters, digits, underscores and hyphens.")
         payload["user_id"] = user_id
+    if hash_user:
+        end_user = body.get("user", user_id)
+        if end_user is not None:
+            if not isinstance(end_user, str) or not 1 <= len(end_user) <= 512 or any(ord(char) < 32 for char in end_user):
+                raise ValueError("user must be a short printable identifier.")
+            payload["user"] = hashlib.sha256(end_user.encode()).hexdigest()[:32]
     return payload
 
 
@@ -447,6 +460,7 @@ def wallet_cost(provider, prompt, cached, completion, prefix):
 def record(provider, usage):
     measured = False
     prompt = completion = cached = 0
+    reported_cost = None
     if isinstance(usage, dict):
         prompt = usage.get("prompt_tokens")
         completion = usage.get("completion_tokens")
@@ -455,6 +469,14 @@ def record(provider, usage):
         measured = all(type(v) is int and 0 <= v < 100_000_000 for v in (prompt, completion, cached)) and cached <= prompt
         if not measured:
             prompt = completion = cached = 0
+        raw_cost = usage.get("cost_usd")
+        if raw_cost is not None and not isinstance(raw_cost, bool):
+            try:
+                candidate = Decimal(str(raw_cost))
+                if candidate.is_finite() and Decimal(0) <= candidate < Decimal("1000000"):
+                    reported_cost = candidate
+            except InvalidOperation:
+                reported_cost = None
     with transaction() as db:
         db.execute(
             """INSERT INTO flashops.provider_usage
@@ -462,7 +484,10 @@ def record(provider, usage):
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 provider["slug"], MODE, provider["model"], provider["kind"], prompt, cached, completion, measured,
-                Decimal(0) if provider["kind"] == "fixture" else wallet_cost(provider, prompt, cached, completion, "wholesale"),
+                Decimal(0) if provider["kind"] == "fixture" else (
+                    reported_cost if reported_cost is not None
+                    else wallet_cost(provider, prompt, cached, completion, "wholesale")
+                ),
                 wallet_cost(provider, prompt, cached, completion, "retail"),
             ),
         )
@@ -479,7 +504,7 @@ def provider_result(slug, value):
 def fixture(provider, stream, attempt):
     usage = {"prompt_tokens": 32, "completion_tokens": 8, "total_tokens": 40, "prompt_tokens_details": {"cached_tokens": 0}}
     common = {"id": "chatcmpl-fixture-" + uuid4().hex, "created": int(time.time()), "model": provider["model"]}
-    text = "FlashAPI fixture response. No upstream provider was called."
+    text = "Bf16Tech fixture response. No upstream provider was called."
     record(provider, usage)
     finance.finish_request(attempt, usage)
     provider_result(provider["slug"], "fixture-ok")
@@ -501,14 +526,32 @@ def fixture(provider, stream, attempt):
     return response
 
 
+def upstream_requirement(provider, payload, low_balance):
+    messages = payload.get("messages") if isinstance(payload, dict) else []
+    prompt_bytes = len(json.dumps(messages, separators=(",", ":")).encode())
+    prompt_tokens = max(1, (prompt_bytes + 3) // 4)
+    max_output = int(payload.get("max_tokens") or 0) if isinstance(payload, dict) else 0
+    estimated = (
+        Decimal(prompt_tokens) * Decimal(provider["wholesale_input"] or 0)
+        + Decimal(max_output) * Decimal(provider["wholesale_output"] or 0)
+    ) / MILLION
+    return max(estimated, Decimal(low_balance or 0))
+
+
 def relay(slug, body, cipher):
+    balance_error = None
     with transaction() as db:
         provider = db.execute(
             "SELECT * FROM flashops.provider WHERE slug=%s FOR UPDATE", (slug,)
         ).fetchone()
         if not provider or not provider["pricing_applied"] or body.get("model") != provider["model"]:
             abort(404, "Model routing or pricing has not been applied.")
-        payload = chat_payload(body, provider["upstream_model"])
+        bf16_route = "api.bf16.ai" in (provider["base_url"] or "")
+        include_cost = False
+        if bf16_route:
+            bf16_row = db.execute("SELECT include_cost FROM flashops.bf16_settings WHERE singleton").fetchone()
+            include_cost = bool(bf16_row and bf16_row["include_cost"])
+        payload = chat_payload(body, provider["upstream_model"], hash_user=bf16_route)
         if provider["kind"] == "openai":
             if MODE == "commercial":
                 gate = db.execute(
@@ -525,7 +568,33 @@ def relay(slug, body, cipher):
                 ).fetchone()
                 if not reserved:
                     abort(403, "No active approval for upstream spending.")
-        attempt = finance.begin_request(db, provider, MODE)
+            balance = db.execute(
+                """SELECT currency,total_balance,available,check_result,checked_at,
+                          (checked_at IS NULL OR checked_at < now()-interval '30 minutes') AS stale
+                   FROM flashops.upstream_balance WHERE provider_slug=%s""",
+                (slug,),
+            ).fetchone()
+            threshold_row = db.execute(
+                "SELECT low_balance_usd FROM flashops.finance_settings LIMIT 1"
+            ).fetchone()
+            low_balance = threshold_row["low_balance_usd"] if threshold_row else Decimal(0)
+            required = upstream_requirement(provider, payload, low_balance)
+            if (not balance or balance["check_result"] != "ok" or not balance["available"]
+                    or balance["currency"] != "USD" or balance["total_balance"] is None or balance["stale"]):
+                balance_error = (
+                    "Upstream provider balance could not be verified. "
+                    "This key cannot use this model until the provider account balance is available."
+                )
+            elif Decimal(balance["total_balance"]) < required:
+                balance_error = (
+                    "Upstream provider balance is insufficient for this request. "
+                    "This key cannot use this model until the upstream provider account is topped up."
+                )
+        if not balance_error:
+            attempt = finance.begin_request(db, provider, MODE)
+    if balance_error:
+        provider_result(slug, "balance-insufficient")
+        abort(503, balance_error)
     if provider["kind"] == "fixture":
         if MODE != "testing":
             abort(403, "The simulated model is private to testing mode.")
@@ -537,13 +606,16 @@ def relay(slug, body, cipher):
     stream_ready = False
     usage = None
     try:
+        upstream_headers = {
+            "Authorization": "Bearer " + cipher.decrypt(bytes(provider["secret"])).decode(),
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream" if payload["stream"] else "application/json",
+        }
+        if include_cost:
+            upstream_headers["X-BF16-Include-Cost"] = "true"
         conn.request(
             "POST", target.path.rstrip("/") + "/chat/completions", body=json.dumps(payload).encode(),
-            headers={
-                "Authorization": "Bearer " + cipher.decrypt(bytes(provider["secret"])).decode(),
-                "Content-Type": "application/json",
-                "Accept": "text/event-stream" if payload["stream"] else "application/json",
-            },
+            headers=upstream_headers,
         )
         upstream = conn.getresponse()
         upstream_id = upstream.getheader("x-request-id")

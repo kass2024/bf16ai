@@ -18,7 +18,7 @@ Read-only SSH inspection on 2026-12-19 after confirmation of the ED25519 host fi
 | Systemd | Zero failed units at inspection |
 | SSH | Public-key and root password authentication initially enabled on port 22 |
 
-The setup script installed the required utilities, set Africa/Nairobi, verified Chrony synchronization and activated a persisted 2 GiB swap file with swappiness 10. DNF reported a reboot advisory for libraries and the kernel already updated since the previous boot.
+The setup script installed the required utilities, set UTC, verified Chrony synchronization and activated a persisted 2 GiB swap file with swappiness 10. DNF reported a reboot advisory for libraries and the kernel already updated since the previous boot.
 
 ## Verified after deployment
 

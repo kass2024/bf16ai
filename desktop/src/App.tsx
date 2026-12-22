@@ -104,47 +104,29 @@ function BrandMark() {
 }
 
 function LoginView({
-  onAccountLogin,
-  onApiKeyLogin,
-  busy,
-  error,
+  onAccountLogin, busy, error,
 }: {
   onAccountLogin: (username: string, password: string) => Promise<void>;
-  onApiKeyLogin: (apiKey: string) => Promise<void>;
   busy: boolean;
   error: string;
 }) {
-  const [mode, setMode] = useState<"account" | "key">("account");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [apiKey, setApiKey] = useState("");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (mode === "account") await onAccountLogin(username, password);
-    else await onApiKeyLogin(apiKey);
+    await onAccountLogin(username, password);
   }
 
   return (
     <div className="login-screen">
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand"><BrandMark /><span>Bf16Tech Studio</span></div>
-        <p className="login-subtitle">Desktop AI workspace for code, files and PowerShell.</p>
-        <div className="login-tabs" role="tablist">
-          <button type="button" className={mode === "account" ? "active" : ""} onClick={() => setMode("account")}>Account login</button>
-          <button type="button" className={mode === "key" ? "active" : ""} onClick={() => setMode("key")}>API key</button>
-        </div>
-        {mode === "account" ? (
-          <>
-            <label>Username or email<input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus autoComplete="username" required /></label>
-            <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
-          </>
-        ) : (
-          <label>Bf16Tech API key<input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder="sk-..." autoFocus autoComplete="off" required /></label>
-        )}
-        {error && <div className="form-error">{error}</div>}
-        <button className="primary-button" type="submit" disabled={busy}>{busy ? "Signing in..." : mode === "account" ? "Sign in to Bf16Tech" : "Connect with API key"}</button>
-        <div className="login-foot">API: <span>https://bf16.tech</span></div>
+        <p className="login-subtitle">Sign in to connect an API key created in your Bf16Tech account.</p>
+        <label>Username or email<input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus autoComplete="username" required /></label>
+        <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        <button className="primary-button" type="submit" disabled={busy}>{busy ? "Signing in..." : "Sign in to Bf16Tech"}</button>
       </form>
     </div>
   );
@@ -162,7 +144,6 @@ function KeySetupModal({
   const [selectedModels, setSelectedModels] = useState<ModelTier[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [pastedKey, setPastedKey] = useState("");
   const [newKeyName, setNewKeyName] = useState("Bf16Tech Desktop");
 
   async function loadKeys() {
@@ -188,7 +169,7 @@ function KeySetupModal({
   async function useExisting(id: number) {
     setBusy(true); setError("");
     try {
-      await api.keys.reveal(id);
+      await api.keys.connect(id);
       await onDone();
     } catch (err: any) {
       setError(err?.message || "Could not use this key.");
@@ -214,23 +195,10 @@ function KeySetupModal({
       });
       const createdId = Number(created?.id ?? created?.data?.id);
       if (!createdId) throw new Error("The gateway did not return the new API key.");
-      await api.keys.reveal(createdId);
+      await api.keys.connect(createdId);
       await onDone();
     } catch (err: any) {
       setError(err?.message || "Could not create a desktop key.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function usePastedKey() {
-    if (!pastedKey.trim()) return;
-    setBusy(true); setError("");
-    try {
-      await api.auth.setApiKey(pastedKey.trim());
-      await onDone();
-    } catch (err: any) {
-      setError(err?.message || "The API key was rejected.");
     } finally {
       setBusy(false);
     }
@@ -243,7 +211,7 @@ function KeySetupModal({
           <h2>Choose an API key for Studio</h2>
           <button className="ghost-button small" type="button" onClick={onClose}>Close</button>
         </div>
-        <p className="hint">Your signed-in account needs an active API key to call models. Select an existing key, create a desktop key, or paste a key.</p>
+        <p className="hint">Select an active key from this account or create one. Usage is billed to the account that issued the key.</p>
         {error && <div className="form-error">{error}</div>}
         <div className="key-list">
           {keys.length === 0 && <div className="empty-note">No API keys found for this account yet.</div>}
@@ -253,7 +221,7 @@ function KeySetupModal({
                 <strong>{key.name || "Unnamed key"}</strong>
                 <small>{key.unlimited_quota ? "Unlimited" : "$" + (key.remain_quota / 500000).toFixed(2) + " remaining"} · {key.model_limits_enabled ? "Restricted access" : "All published models"}</small>
               </div>
-              <button type="button" disabled={busy || key.status !== 1} onClick={() => void useExisting(key.id)}>{key.status === 1 ? "Use key" : "Inactive"}</button>
+              <button type="button" disabled={busy || !key.usable || key.connected} onClick={() => void useExisting(key.id)}>{key.connected ? "Connected" : key.usable ? "Use key" : "Inactive"}</button>
             </div>
           ))}
         </div>
@@ -283,13 +251,6 @@ function KeySetupModal({
               </div>
             </div>
           )}
-        </div>
-        <div className="modal-section">
-          <h3>Or paste an API key</h3>
-          <div className="inline-row">
-            <input type="password" value={pastedKey} onChange={(event) => setPastedKey(event.target.value)} placeholder="sk-..." />
-            <button type="button" className="primary-button" disabled={busy || !pastedKey.trim()} onClick={() => void usePastedKey()}>Use pasted key</button>
-          </div>
         </div>
       </div>
     </div>
@@ -358,7 +319,7 @@ function TerminalPane({
       fontFamily: "'JetBrains Mono', Consolas, monospace",
       fontSize: 13,
       cursorBlink: true,
-      scrollback: 8000,
+      scrollback: 2500,
       theme: { background: "#080d12", foreground: "#e6edf3", cursor: "#ffd440", selectionBackground: "#284b63" },
     });
     const fit = new FitAddon();
@@ -477,6 +438,9 @@ export default function App() {
   const [autoAllowPowerShell, setAutoAllowPowerShell] = useState(() => localStorage.getItem("bf16.autoAllowPowerShell") !== "0");
   const [autoApproveFileChanges, setAutoApproveFileChanges] = useState(() => localStorage.getItem("bf16.autoApproveFileChanges") !== "0");
   const [autoContinue, setAutoContinue] = useState(() => localStorage.getItem("bf16.autoContinue") !== "0");
+  const [autoPreview, setAutoPreview] = useState(() => localStorage.getItem("bf16.autoPreview") !== "0");
+  const [autoFollowAgent, setAutoFollowAgent] = useState(() => localStorage.getItem("bf16.autoFollowAgent") !== "0");
+  const [showOlderMessages, setShowOlderMessages] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [fontSize, setFontSize] = useState(() => Number(localStorage.getItem("bf16.fontSize") || 14));
   const [wordWrap, setWordWrap] = useState(() => localStorage.getItem("bf16.wordWrap") || "on");
@@ -500,6 +464,17 @@ export default function App() {
   const commandRef = useRef<(id: string) => void>(() => {});
   const navHistory = useRef<string[]>([]);
   const navIndex = useRef(-1);
+  const previewOpenedRef = useRef("");
+  const openFilesRef = useRef(openFiles);
+  openFilesRef.current = openFiles;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const chatsRef = useRef(chats);
+  chatsRef.current = chats;
+  const autoFollowAgentRef = useRef(autoFollowAgent);
+  autoFollowAgentRef.current = autoFollowAgent;
+  const autoSaveRef = useRef(autoSave);
+  autoSaveRef.current = autoSave;
 
   function updateChat(id: string, transform: (current: ChatSession) => ChatSession) {
     setChats((previous) => previous.map((current) => current.id === id ? transform(current) : current));
@@ -514,7 +489,16 @@ export default function App() {
 
   function createChat() {
     const created = newSession();
-    setChats((previous) => [...previous, created]);
+    setChats((previous) => {
+      const next = [...previous, created];
+      if (next.length <= 12) return next;
+      const keep = new Set<string>([created.id, ...next.filter((item) => item.requestId).map((item) => item.id)]);
+      const trimmed: ChatSession[] = [];
+      for (const item of next) {
+        if (keep.has(item.id) || trimmed.length < 12 - keep.size) trimmed.push(item);
+      }
+      return trimmed.slice(-12);
+    });
     activateChat(created.id);
     setAgentMode("agent");
     setShowChat(true);
@@ -717,12 +701,17 @@ export default function App() {
       localStorage.setItem("bf16.autoAllowPowerShell", autoAllowPowerShell ? "1" : "0");
       localStorage.setItem("bf16.autoApproveFileChanges", autoApproveFileChanges ? "1" : "0");
       localStorage.setItem("bf16.autoContinue", autoContinue ? "1" : "0");
+      localStorage.setItem("bf16.autoPreview", autoPreview ? "1" : "0");
+      localStorage.setItem("bf16.autoFollowAgent", autoFollowAgent ? "1" : "0");
       localStorage.setItem("bf16.fontSize", String(fontSize));
       localStorage.setItem("bf16.wordWrap", wordWrap);
     } catch { /* ignore */ }
+  }, [autoSave, autoAllowPowerShell, autoApproveFileChanges, autoContinue, autoPreview, autoFollowAgent, fontSize, wordWrap]);
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!autoSave) return;
-      const dirty = openFiles.filter((file) => file.dirty && !file.binary);
+      if (!autoSaveRef.current) return;
+      const dirty = openFilesRef.current.filter((file) => file.dirty && !file.binary);
       if (!dirty.length) return;
       void (async () => {
         try {
@@ -736,7 +725,7 @@ export default function App() {
       })();
     }, 1500);
     return () => window.clearInterval(timer);
-  }, [autoSave, autoAllowPowerShell, autoApproveFileChanges, autoContinue, fontSize, wordWrap, openFiles]);
+  }, []);
 
   useEffect(() => {
     setElapsedSec(chat.startedAt ? Math.floor((Date.now() - chat.startedAt) / 1000) : 0);
@@ -790,13 +779,15 @@ export default function App() {
       try {
         const [info, saved] = await Promise.all([api.appInfo(), api.auth.session()]);
         setAppInfo(info);
-        if (saved.hasToken || saved.hasApiKey) {
+        if (saved.hasToken) {
           setSession(saved);
-          setAccount(await api.account.summary());
+          setAccount(await api.account.summary().catch(() => null));
           await loadModels();
           await restoreWorkspace();
-          if (saved.hasToken && !saved.hasApiKey) setShowKeySetup(true);
+          if (!saved.hasApiKey) setShowKeySetup(true);
         }
+      } catch (error) {
+        setAuthError(error instanceof Error ? error.message : "Could not restore your sign-in.");
       } finally {
         setBooting(false);
       }
@@ -823,8 +814,10 @@ export default function App() {
   useEffect(() => {
     if (!workspace?.root || !api.project) {
       setProjectRun(null);
+      previewOpenedRef.current = "";
       return;
     }
+    previewOpenedRef.current = "";
     let active = true;
     const root = workspace.root;
     const off = api.project.onEvent((event: { root: string; status: ProjectRun; output?: string }) => {
@@ -837,6 +830,69 @@ export default function App() {
     }).catch(() => undefined);
     return () => { active = false; off(); };
   }, [workspace?.root]);
+
+  useEffect(() => {
+    if (!projectRun || !projectRun.url) {
+      if (projectRun?.phase === "stopped" || projectRun?.phase === "error") previewOpenedRef.current = "";
+      return;
+    }
+    if (projectRun.phase !== "ready") return;
+    if (!autoPreview || previewOpenedRef.current === projectRun.url) return;
+    previewOpenedRef.current = projectRun.url;
+    void (async () => {
+      try {
+        const opened = await api.preview?.open?.(projectRun.url as string);
+        if (!opened) await api.shell.openExternal(projectRun.url as string);
+      } catch {
+        await api.shell.openExternal(projectRun.url as string).catch(() => undefined);
+      }
+    })();
+  }, [projectRun, autoPreview]);
+
+  useEffect(() => {
+    const off = api.workspace.onFileChanged?.((payload: { path: string }) => {
+      const changed = String(payload?.path || "");
+      if (!changed || !workspaceRef.current) return;
+      void (async () => {
+        if (!/^[A-Za-z]:[\\/]/.test(changed) && !changed.startsWith("/")) return;
+        const name = basename(changed);
+        const lower = changed.toLowerCase();
+        const existing = openFilesRef.current.find((file) => file.path.toLowerCase() === lower);
+        const data = await api.workspace.read(changed).catch(() => null);
+        if (data) {
+          const canFollow = !data.binary && (data.size ?? data.content.length) <= 400_000;
+          const wasOpen = Boolean(existing);
+          if (existing?.dirty) {
+            setNotice(name + " changed on disk by the agent, but you have unsaved edits here.");
+          }
+          setOpenFiles((prev) => {
+            const found = prev.find((file) => file.path.toLowerCase() === lower);
+            if (found) {
+              if (found.dirty) return prev;
+              return prev.map((file) => file.path.toLowerCase() === lower
+                ? { ...file, content: data.content, original: data.content, binary: data.binary, size: data.size, dirty: false }
+                : file);
+            }
+            if (!autoFollowAgentRef.current || !canFollow) return prev;
+            const next = [...prev, { path: changed, name, content: data.content, original: data.content, binary: data.binary, dirty: false, language: languageForFile(name), size: data.size }];
+            return next.length > 24 ? next.slice(-24) : next;
+          });
+          if (!wasOpen && autoFollowAgentRef.current && canFollow) {
+            setActivePath(changed);
+            setNotice("Agent updated " + name + " - showing it live in the editor.");
+          } else if (!existing?.dirty) {
+            setNotice(wasOpen ? "Refreshed " + name + " in the editor." : "Agent updated " + name + ".");
+          }
+        }
+        const parent = pathDirname(changed, workspaceRef.current?.root || changed);
+        const entries = await api.workspace.list(parent).catch(() => null);
+        if (entries) setDirCache((prev) => ({ ...prev, [parent]: entries }));
+        void refreshGit();
+      })();
+    });
+    return () => off?.();
+  }, []);
+
   useEffect(() => {
     const thread = chatThread.current;
     if (!thread || !chatBusy) return;
@@ -845,10 +901,31 @@ export default function App() {
     return () => observer.disconnect();
   }, [chat.id, chatBusy, showChat, chatFocus]);
 
+  useEffect(() => { setShowOlderMessages(false); }, [chat.id]);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => saveChats(chats), 350);
+    if (chats.some((item) => item.requestId)) return;
+    const timer = window.setTimeout(() => saveChats(chatsRef.current), 500);
     return () => window.clearTimeout(timer);
   }, [chats]);
+
+  useEffect(() => {
+    const flush = () => saveChats(chatsRef.current);
+    window.addEventListener("beforeunload", flush);
+    return () => window.removeEventListener("beforeunload", flush);
+  }, []);
+
+  useEffect(() => api.auth.onChange((current: PublicSession) => {
+    setSession(current.hasToken ? current : null);
+    if (!current.hasApiKey) {
+      setModels([]);
+      setSelectedModel("");
+    }
+    if (!current.hasToken) {
+      setShowKeySetup(false);
+      setAccount(null);
+    }
+  }), []);
 
   async function afterLogin(result: { session: PublicSession; account: AccountSummary }) {
     setSession(result.session);
@@ -865,15 +942,6 @@ export default function App() {
       await afterLogin(await api.auth.login(username, password));
     } catch (err: any) {
       setAuthError(err?.message || "Sign in failed.");
-    } finally { setAuthBusy(false); }
-  }
-
-  async function apiKeyLogin(apiKey: string) {
-    setAuthBusy(true); setAuthError("");
-    try {
-      await afterLogin(await api.auth.apiKeyLogin(apiKey));
-    } catch (err: any) {
-      setAuthError(err?.message || "API key login failed.");
     } finally { setAuthBusy(false); }
   }
 
@@ -987,11 +1055,9 @@ export default function App() {
   function closeFile(filePath: string) {
     const file = openFiles.find((item) => item.path === filePath);
     if (file?.dirty && !window.confirm("Close " + file.name + " without saving?")) return;
-    setOpenFiles((prev) => {
-      const remaining = prev.filter((item) => item.path !== filePath);
-      if (activePath === filePath) setActivePath(remaining[remaining.length - 1]?.path || "");
-      return remaining;
-    });
+    const remaining = openFiles.filter((item) => item.path !== filePath);
+    setOpenFiles(remaining);
+    if (activePath === filePath) setActivePath(remaining[remaining.length - 1]?.path || "");
   }
 
   async function createNewFile(targetDir?: string) {
@@ -1319,6 +1385,8 @@ export default function App() {
   async function stopProject() {
     try {
       setProjectRun(await api.project.stop());
+      await api.preview?.close?.().catch(() => undefined);
+      previewOpenedRef.current = "";
     } catch {
       setNotice("Studio could not stop its project processes.");
     }
@@ -1610,7 +1678,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <LoginView onAccountLogin={accountLogin} onApiKeyLogin={apiKeyLogin} busy={authBusy} error={authError} />;
+    return <LoginView onAccountLogin={accountLogin} busy={authBusy} error={authError} />;
   }
 
   const activeFile = openFiles.find((file) => file.path === activePath) || null;
@@ -1641,7 +1709,9 @@ export default function App() {
     const timeline = messages.filter((message) => !message.streaming || message.role !== "assistant");
     const streaming = messages.find((message) => message.streaming && message.role === "assistant");
     if (streaming?.content) timeline.push(streaming);
-    return timeline.map((message) => {
+    const hidden = Math.max(0, timeline.length - 80);
+    const visible = showOlderMessages ? timeline : timeline.slice(-80);
+    const items = visible.map((message) => {
       if (message.role === "tool") return <ToolStep key={message.id} message={message} />;
       if (message.role === "approval") return renderApprovalMessage(message);
       return (
@@ -1655,6 +1725,10 @@ export default function App() {
         </article>
       );
     });
+    if (hidden > 0 && !showOlderMessages) {
+      return [<button key="show-older" type="button" className="ghost-button small older-messages" onClick={() => setShowOlderMessages(true)}>Show {hidden} older timeline items</button>, ...items];
+    }
+    return items;
   };
 
   return (
@@ -1810,7 +1884,9 @@ export default function App() {
               <span role={projectRun.phase === "error" ? "alert" : "status"}>{projectRun.message}</span>
               <div className="row-actions">
                 {projectRun.url && <button type="button" className="primary-button small"
-                  onClick={() => void api.shell.openExternal(projectRun.url)}>Open project</button>}
+                  onClick={() => void api.preview?.open?.(projectRun.url).catch(() => api.shell.openExternal(projectRun.url))}>Preview in Studio</button>}
+                {projectRun.url && <button type="button" className="ghost-button small"
+                  onClick={() => void api.shell.openExternal(projectRun.url)}>Open in browser</button>}
                 {(projectRun.phase === "starting" || projectRun.phase === "ready") &&
                   <button type="button" className="ghost-button small" title="Stop processes started by Studio"
                     onClick={() => void stopProject()}>Stop project</button>}
@@ -2060,7 +2136,12 @@ export default function App() {
           onClose={() => setShowKeySetup(false)}
           onDone={async () => {
             const latest = await api.auth.session();
-            setSession(latest);
+            setSession(latest.hasToken ? latest : null);
+            if (!latest.hasToken) {
+              setShowKeySetup(false);
+              return;
+            }
+            if (!latest.hasApiKey) throw new Error("The key is unavailable. Choose another key from your account.");
             await refreshAccount();
             await loadModels();
             setShowKeySetup(false);
@@ -2099,8 +2180,10 @@ export default function App() {
               <label className="check"><input type="checkbox" checked={autoAllowPowerShell} onChange={(event) => setAutoAllowPowerShell(event.target.checked)} />Auto-allow PowerShell commands</label>
               <label className="check"><input type="checkbox" checked={autoApproveFileChanges} onChange={(event) => setAutoApproveFileChanges(event.target.checked)} />Auto-approve workspace file writes/edits/moves (deletes still ask)</label>
               <label className="check"><input type="checkbox" checked={autoContinue} onChange={(event) => setAutoContinue(event.target.checked)} />Auto-continue Agent until task complete</label>
+              <label className="check"><input type="checkbox" checked={autoFollowAgent} onChange={(event) => setAutoFollowAgent(event.target.checked)} />Follow agent file edits live in the editor</label>
+              <label className="check"><input type="checkbox" checked={autoPreview} onChange={(event) => setAutoPreview(event.target.checked)} />Open web preview automatically when a project starts</label>
             </div>
-            <div className="row-actions"><button type="button" className="ghost-button small" onClick={() => { setTheme("dark"); setFontSize(14); setWordWrap("on"); setAutoSave(false); setAutoAllowPowerShell(true); setAutoApproveFileChanges(true); setAutoContinue(true); }}>Reset defaults</button></div>
+            <div className="row-actions"><button type="button" className="ghost-button small" onClick={() => { setTheme("dark"); setFontSize(14); setWordWrap("on"); setAutoSave(false); setAutoAllowPowerShell(true); setAutoApproveFileChanges(true); setAutoContinue(true); setAutoFollowAgent(true); setAutoPreview(true); }}>Reset defaults</button></div>
           </div>
         </div>
       )}

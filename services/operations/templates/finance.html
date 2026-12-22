@@ -1,6 +1,6 @@
 <section class="panel" id="finance">
   <h2>Financial management</h2>
-  <p>Reporting dates use Nairobi time. Provider-confirmed charges take precedence over usage-rated costs. Testing wallet credits are shown separately from cash deposits and earned revenue.</p>
+  <p>Reporting dates use UTC. Provider-confirmed charges take precedence over usage-rated costs. Testing wallet credits are shown separately from cash deposits and earned revenue.</p>
   <form id="finance-report" class="fields">
     <label>Report scope<select name="scope"><option value="">Current operating mode</option><option value="testing">Testing</option><option value="commercial">Commercial</option></select></label>
     <label>Period<select name="period"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
@@ -35,13 +35,7 @@
   </details>
 
   <details>
-    <summary>Exchange rate, calendar and alerts</summary>
-    <form id="finance-fx" class="fields">
-      <label>KES per USD<input name="kes_per_usd" type="number" min="0.0001" max="10000" step="0.0001" required></label>
-      <label>Approved exchange-rate source<input name="source" required maxlength="160"></label>
-      <label>Effective Nairobi date (optional)<input name="date" type="date"></label>
-      <button type="submit">Record current rate</button>
-    </form>
+    <summary>Calendar and alerts</summary>
     <form id="finance-thresholds" class="fields">
       <label>Minimum gross margin percent<input name="min_margin" type="number" min="0" max="100" step="0.0001" required></label>
       <label>Low upstream balance threshold in USD<input name="low_balance_usd" type="number" min="0" step="any" required></label>
@@ -61,7 +55,7 @@
       <label>Entry type<select name="kind"><option value="statement">Provider daily statement total</option><option value="request_cost">Confirmed cost for one request</option><option value="payment_fee">Payment processing fee</option><option value="hosting">Hosting expense</option><option value="operating">Other operating expense</option></select></label>
       <label>Service or expense date<input name="date" type="date" required></label>
       <label>Amount<input name="amount" type="number" min="0" step="any" required></label>
-      <label>Currency<select name="currency"><option value="USD">USD</option><option value="KES">KES</option></select></label>
+      <label>Currency<select name="currency"><option value="USD">USD</option></select></label>
       <label>Provider route for a statement<input name="slug"></label>
       <label>Correlation for a request charge<input name="correlation"></label>
       <label>Order ID for a processing fee<input name="order_id"></label>

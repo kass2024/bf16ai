@@ -10,7 +10,7 @@ The private deployment and the HTTPS setup page are staging milestones. Commerci
 | Authentication and key lifecycle | Private registration, login, new-customer zero quota, role isolation and model key issuance and revocation passed. |
 | Email | SMTP, email confirmation and password reset require a verified sender. |
 | DeepSeek | The operator has an active standard API account. Private use and commercial permission are tracked separately. The local provider verifies streaming, wallet deductions, and usage without charges. A real DeepSeek test needs a privately entered key, available account credit, and explicit spend approval. |
-| Financial workflow | Four concurrent simulated settlements produced one native wallet credit. Both fixture chat requests deducted exactly 48 quota points and reported usage. Production requires verified Daraja sandbox and live merchant tests, reconciled refunds, provider invoice reconciliation, and operator approval. |
+| Financial workflow | Four concurrent simulated settlements produced one native wallet credit. Both fixture chat requests deducted exactly 48 quota points and reported usage. Production requires verified Stripe test-mode checkout and webhook flows, an approved live card test, reconciled refunds, provider invoice reconciliation, and operator approval. |
 | Legal and support | Business identity, public policies, refund terms and support contact are pending. |
 | SSH | Operator retained existing root SSH access. |
 | Release selection | New API v1.0.0-rc.53 is a release candidate. Verify upstream stable release availability and production suitability before launch. |
@@ -18,4 +18,4 @@ The private deployment and the HTTPS setup page are staging milestones. Commerci
 | Receipt integrity | Eight concurrent attempts with one synthetic receipt produced one test deposit. A conflicting customer and duplicate checkout ID were rejected. The deployment database contains zero deposit records. |
 | Capacity | The four-worker local status/site run completed 40 requests. Production inference throughput and upstream limits remain unmeasured. |
 | Testing-mode guards | External requests to ports 3000, 5432, 6379, 8008 and 8010 could not connect. Testing mode refused commercial activation. The provider double verified that unapproved calls opened no connection, and a one-call approval was consumed once under concurrency. |
-| Daraja callback | A local double verified initiation, mismatched callback rejection, matched status and wallet credit, settlement replay, and duplicate receipt rejection. Vendor sandbox and live processing require separate credentials and verification. |
+| Card checkout | A local Stripe double verified USD checkout creation, signed webhook rejection and acceptance, single wallet credit on replay, status-refresh fallback and expired-session handling. Live Stripe processing requires separately approved production keys and verification. |

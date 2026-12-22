@@ -3,7 +3,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
 type ProcessResult = { code: number | null; stdout: string; stderr: string };
-type RunOptions = { signal?: AbortSignal; onOutput?: (output: string) => void };
+type RunOptions = { signal?: AbortSignal; onOutput?: (output: string) => void; env?: NodeJS.ProcessEnv };
 
 export function runProcess(command: string, args: string[], cwd: string, timeoutMs = 30_000, options: RunOptions = {}) {
   return new Promise<ProcessResult>((resolve) => {
@@ -12,7 +12,7 @@ export function runProcess(command: string, args: string[], cwd: string, timeout
       resolve({ code: null, stdout: "", stderr: "Command stopped." });
       return;
     }
-    const child = spawn(command, args, { cwd, env: process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, args, { cwd, env: options.env || process.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let settled = false;

@@ -1,9 +1,9 @@
 [Unit]
 Description=FlashAPI PostgreSQL backup and isolated restore test
 After=docker.service
-ConditionPathExists=/opt/flashapi/.env
+ConditionPathExists=/opt/flashapi-live/.env
 
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart=:/bin/bash -ec 'dump=$(/opt/flashapi/scripts/backup.sh); exec /opt/flashapi/scripts/restore.sh --verify "$dump"'
+ExecStart=:/bin/bash -ec 'dump=$(/opt/flashapi-live/scripts/backup.sh); exec /opt/flashapi-live/scripts/restore.sh --verify "$dump"'

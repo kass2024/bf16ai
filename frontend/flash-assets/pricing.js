@@ -9,13 +9,7 @@ function price(value) {
   return "$" + number.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 8 });
 }
 
-function kes(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-  return "KES " + number.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function card(model, rate) {
+function card(model) {
   const box = document.createElement("article");
   box.className = "price-card";
   const title = document.createElement("h2");
@@ -24,10 +18,12 @@ function card(model, rate) {
   identifier.className = "model-id";
   identifier.textContent = model.model;
   box.append(title, identifier);
-  if (model.simulated) {
+  const category = model.category || (model.simulated ? "simulated" : "standard");
+  const labels = { uncensored: "Uncensored", standard: "Standard", simulated: "Simulated route" };
+  if (labels[category]) {
     const pill = document.createElement("span");
     pill.className = "pill";
-    pill.textContent = "Simulated route";
+    pill.textContent = labels[category];
     box.append(pill);
   }
   const list = document.createElement("dl");
@@ -43,11 +39,6 @@ function card(model, rate) {
     const usd = document.createElement("strong");
     usd.textContent = price(value);
     detail.append(usd);
-    if (rate) {
-      const local = document.createElement("span");
-      local.textContent = "≈ " + kes(Number(value) * Number(rate));
-      detail.append(" ", local);
-    }
     const unit = document.createElement("span");
     unit.className = "unit";
     unit.textContent = "per 1M tokens";
@@ -64,15 +55,12 @@ async function load() {
     if (!response.ok) throw new Error("Pricing is not available right now.");
     const catalog = await response.json();
     const models = Array.isArray(catalog.models) ? catalog.models : [];
-    const rate = catalog.kes_per_usd;
-    note.textContent = rate
-      ? "KES estimates use the configured wallet rate of " + Number(rate).toLocaleString() + " KES per USD. Your deposit quote is fixed when you create an order."
-      : "Prices are in USD. A Kenyan shilling deposit quote is fixed when you create an order.";
+    note.textContent = "Prices are in USD per 1 million tokens. Card payments are charged in USD through Stripe Checkout.";
     if (!models.length) {
       target.textContent = "Models are being prepared. Check back soon.";
       return;
     }
-    target.replaceChildren(...models.map((model) => card(model, rate)));
+    target.replaceChildren(...models.map((model) => card(model)));
   } catch (error) {
     note.textContent = "";
     target.textContent = error.message;

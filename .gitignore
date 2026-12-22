@@ -8,3 +8,7 @@ __pycache__/
 *.dump
 backups/
 logs/
+desktop/node_modules/
+desktop/dist/
+desktop/dist-electron/
+desktop/release/

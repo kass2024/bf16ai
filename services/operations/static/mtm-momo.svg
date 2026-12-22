@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80" role="img" aria-label="MTM MoMo">
+  <rect width="240" height="80" rx="16" fill="#ffd440"/>
+  <rect x="3" y="3" width="234" height="74" rx="13" fill="none" stroke="#141111" stroke-width="6"/>
+  <circle cx="45" cy="40" r="25" fill="#141111"/>
+  <path d="M29 51V29l16 13 16-13v22" fill="none" stroke="#ffd440" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="84" y="38" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="800" fill="#141111">MTM</text>
+  <text x="84" y="61" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700" fill="#141111">MoMo</text>
+</svg>

@@ -6,6 +6,7 @@ import ssl
 
 from cryptography.fernet import Fernet
 
+import bf16ai
 from finance_math import decimal_value
 from providers import PublicHTTPSConnection
 from store import transaction
@@ -60,6 +61,7 @@ def refresh():
             print(f"Upstream balance lookup unavailable for {slug}.")
         finally:
             conn.close()
+    bf16ai.refresh_balance(cipher)
 
 
 if __name__ == "__main__":

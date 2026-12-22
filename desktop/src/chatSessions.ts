@@ -48,16 +48,37 @@ function cleanMessages(messages: unknown): ChatMessage[] {
     .map(({ reasoning, ...item }) => item.streaming ? { ...item, streaming: false, toolStatus: item.role === "tool" ? "stopped" : item.toolStatus } : item);
 }
 
+const MAX_SAVED_MESSAGES = 140;
+const MAX_SAVED_SESSIONS = 12;
+
 export function saveChats(chats: ChatSession[]) {
-  const saved = chats.map(({ id, draft, messages }) => ({
-    id, draft, messages: cleanMessages(messages).map((message) => ({
-      ...message, toolOutput: message.toolOutput?.slice(0, 12_000),
+  const keep = chats.slice(-MAX_SAVED_SESSIONS);
+  const saved = keep.map(({ id, draft, messages }) => ({
+    id, draft, messages: cleanMessages(messages).slice(-MAX_SAVED_MESSAGES).map((message) => ({
+      ...message,
+      content: message.content.length > 60_000 ? message.content.slice(-60_000) : message.content,
+      toolArgs: message.toolArgs?.slice(0, 8_000),
+      toolOutput: message.toolOutput?.slice(-8_000),
     })),
   }));
   try {
     localStorage.setItem("bf16.chat.sessions", JSON.stringify(saved));
     localStorage.removeItem("bf16.chat.history");
-  } catch { /* keep active sessions in memory */ }
+  } catch {
+    try {
+      const compact = saved.slice(-3).map((chat) => ({
+        id: chat.id,
+        draft: chat.draft.slice(0, 2000),
+        messages: chat.messages.slice(-40).map((message) => ({
+          ...message,
+          toolArgs: undefined,
+          toolOutput: message.toolOutput?.slice(-1_500),
+          content: message.content.slice(0, 12_000),
+        })),
+      }));
+      localStorage.setItem("bf16.chat.sessions", JSON.stringify(compact));
+    } catch { /* keep active sessions in memory */ }
+  }
 }
 
 export function toolLabel(name?: string) {
@@ -99,6 +120,10 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
         approvalId: event.approvalId, approvalTitle: event.title, approvalDetail: event.detail,
         approvalStatus: "pending", toolStep: event.step,
       }] };
+    case "approval_expired":
+      return { ...chat, stage: "Approval expired - continuing", messages: messages.map((message) =>
+        message.approvalId === event.approvalId && message.approvalStatus === "pending"
+          ? { ...message, approvalStatus: "expired" } : message) };
     case "tool_output":
     case "tool_result": {
       const done = event.type === "tool_result";
@@ -124,6 +149,14 @@ export function updateFromEvent(chat: ChatSession, event: any): ChatSession {
       });
       const content = final?.content.replace(/^\s*\[\[TASK_(?:IN)?COMPLETE\]\]\s*$/gm, "").trimEnd();
       if (final && content) next.push({ ...final, content, streaming: false, error: failed, final: !incomplete && !stopped && !failed, usage: event.usage });
+      if (!failed && !stopped && incomplete) {
+        next.push({
+          id: "paused_" + event.requestId, requestId: "", role: "progress",
+          content: event.finishReason === "max_rounds"
+            ? "Paused at the step limit before a final summary. Choose Continue to resume from the saved progress."
+            : "Paused before the task was marked complete. Choose Continue to resume from the saved progress.",
+        });
+      }
       return { ...chat, stage, error: failed ? event.message || "The request failed. Try again." : "", requestId: "", lastRequestId: event.requestId, messages: next };
     }
     default:

@@ -146,3 +146,32 @@ test("Run Project starts and stops its own local server", async () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("Run Project serves a static HTML web app for preview", async () => {
+  const { ProjectRunner } = require("../dist-electron/projectRunner");
+  const fs = require("node:fs/promises");
+  const path = require("node:path");
+  const temporary = await fs.realpath(require("node:os").tmpdir());
+  const root = await fs.mkdtemp(path.join(temporary, "studio-static-test-"));
+  const launcher = new ProjectRunner(8000, 5193);
+  try {
+    await fs.writeFile(path.join(root, "index.html"), "<!doctype html><title>Static preview</title><h1>Hello from Studio</h1>");
+    await fs.mkdir(path.join(root, "assets"));
+    await fs.writeFile(path.join(root, "assets", "app.css"), "body { color: red; }");
+    const state = await launcher.run(root, () => {}, () => {});
+    assert.equal(state.phase, "ready", state.message);
+    assert.match(state.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    const html = await (await fetch(state.url)).text();
+    assert.match(html, /Hello from Studio/);
+    const css = await fetch(state.url + "/assets/app.css");
+    assert.equal(css.headers.get("content-type"), "text/css; charset=utf-8");
+    assert.match(await css.text(), /color: red/);
+    const traversal = await fetch(state.url + "/..%2f..%2fpackage.json");
+    assert.ok([403, 404].includes(traversal.status));
+    assert.equal(launcher.stop(root).phase, "stopped");
+  } finally {
+    launcher.stop(root);
+    assert.equal(path.dirname(await fs.realpath(root)), temporary);
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
