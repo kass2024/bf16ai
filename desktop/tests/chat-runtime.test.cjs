@@ -3,6 +3,10 @@ const { test } = require("node:test");
 const { availableTiers, checkpointContext, classifyChatFailure, compactAgentContext, createModelRedactor, gatewayFailure, tierModels, toolCallId } = require("../dist-electron/chatRuntime");
 const { attachmentMessage, validateAttachments, visionCapable } = require("../dist-electron/attachmentContext");
 const { runProcess } = require("../dist-electron/processRunner");
+const { displayWorkspacePath, parseToolArguments, resolveWorkspacePath } = require("../dist-electron/agentSupport");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 test("the active key exposes only its available access modes", () => {
   const catalog = [
@@ -115,6 +119,34 @@ test("follow-up messages keep tool activity from the same chat and project", () 
   assert(next.some((message) => message.tool_call_id === "edit"));
   assert.match(next.at(-1).content, /Now validate the total/);
   assert.match(next.at(-1).content, /Continue the same project/);
+});
+
+test("workspace paths resolve across open folders and truncated tool JSON is rejected for writes", () => {
+  const primary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-primary-"));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), "studio-rect-"));
+  try {
+    fs.writeFileSync(path.join(project, "README.md"), "# Student Registration\n");
+    fs.mkdirSync(path.join(project, "frontend", "src"), { recursive: true });
+    const roots = [
+      { path: primary, name: "mis.ccnparrotcanada.com" },
+      { path: project, name: "Rect test" },
+    ];
+    assert.equal(resolveWorkspacePath("Rect test", roots, primary), path.resolve(project));
+    assert.equal(resolveWorkspacePath("README.md", roots, primary), path.join(project, "README.md"));
+    assert.equal(resolveWorkspacePath(path.join(primary, "Rect test", "README.md"), roots, primary), path.join(project, "README.md"));
+    assert.equal(resolveWorkspacePath("frontend/src/styles.css", roots, primary), path.join(project, "frontend", "src", "styles.css"));
+    assert.equal(displayWorkspacePath(path.join(project, "README.md"), roots, primary), path.join(project, "README.md"));
+    assert.equal(displayWorkspacePath(path.join(primary, "index.php"), roots, primary), "index.php");
+    const complete = parseToolArguments('{"path":"README.md","content":"ok"}');
+    assert.equal(complete.truncated, false);
+    assert.equal(complete.value.content, "ok");
+    const truncated = parseToolArguments('{"path":"styles.css","content":"@import \'tailwindcss\';\\n');
+    assert.equal(truncated.truncated, true);
+    assert.equal(truncated.value.path, "styles.css");
+  } finally {
+    fs.rmSync(primary, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  }
 });
 
 test("gateway diagnostics separate an accepted key from a later service failure", () => {

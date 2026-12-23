@@ -11,6 +11,7 @@ import {
   createModelRedactor, gatewayFailure, tierModels, toolCallId, type ModelTier,
 } from "./chatRuntime";
 import { canReuseConversation, continueConversation, projectIdentity, type ConversationMemory } from "./conversationMemory";
+import { displayWorkspacePath, missingWorkspacePath, parseToolArguments, resolveWorkspacePath } from "./agentSupport";
 import { runProcess } from "./processRunner";
 import { attachmentMessage, validateAttachments, visionCapable } from "./attachmentContext";
 import { windowsOcr } from "./windowsOcr";
@@ -654,7 +655,13 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "dist-electron", "bui
 
 async function listDirectory(dir: string) {
   const target = withinWorkspace(dir);
-  const entries = await fsp.readdir(target, { withFileTypes: true });
+  let entries: fs.Dirent[];
+  try {
+    entries = await fsp.readdir(target, { withFileTypes: true });
+  } catch (error: any) {
+    if (error?.code === "ENOENT") throw new Error(missingWorkspacePath(dir, target, workspaceRoots));
+    throw error;
+  }
   return entries
     .filter((entry) => !entry.name.startsWith(".") || entry.name === ".env.example")
     .map((entry) => ({
@@ -797,11 +804,15 @@ async function gitCommit(message: string) {
 }
 
 function toolPath(value: unknown) {
-  if (!workspaceRoot) throw new Error("Open a workspace folder first so the agent can access files.");
-  if (typeof value !== "string" || !value.trim()) throw new Error("A path is required.");
-  const raw = value.trim();
-  const candidate = path.isAbsolute(raw) ? raw : path.resolve(workspaceRoot, raw);
-  return withinWorkspace(candidate);
+  return resolveWorkspacePath(value, workspaceRoots, workspaceRoot);
+}
+
+function toolDisplayPath(target: string) {
+  return displayWorkspacePath(target, workspaceRoots, workspaceRoot);
+}
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 type ApprovalContext = {
@@ -882,15 +893,15 @@ const AGENT_TOOLS: Array<{ type: "function"; function: { name: string; descripti
     type: "function",
     function: {
       name: "list_directory",
-      description: "List files and folders inside the open workspace. Use relative paths; omit path or use '.' for the workspace root.",
-      parameters: { type: "object", properties: { path: { type: "string", description: "Relative directory path" } } },
+      description: "List files and folders inside the open workspace. Paths may be relative to any open folder, prefixed with that folder name, or absolute inside an open folder. Omit path or use '.' for the primary workspace root.",
+      parameters: { type: "object", properties: { path: { type: "string", description: "Directory path inside an open workspace folder" } } },
     },
   },
   {
     type: "function",
     function: {
       name: "read_file",
-      description: "Read a UTF-8 text file from the open workspace. Use a path relative to the workspace root.",
+      description: "Read a UTF-8 text file from the open workspace. Paths may be relative to any open folder or absolute inside an open folder.",
       parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
     },
   },
@@ -996,33 +1007,40 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
   if (!args || typeof args !== "object") args = {};
   if (!workspaceRoot) throw new Error("Open a workspace folder first so the agent can access files.");
   if (name === "list_directory") {
+    const requested = args.path ? String(args.path) : workspaceRoot;
     const target = args.path ? toolPath(args.path) : withinWorkspace(workspaceRoot);
     const entries = await listDirectory(target);
-    return { path: path.relative(workspaceRoot, target) || ".", entries: entries.slice(0, 300) };
+    return { path: toolDisplayPath(target), requested, entries: entries.slice(0, 300) };
   }
   if (name === "read_file") {
     const target = toolPath(args.path);
-    const stat = await fsp.stat(target);
+    let stat;
+    try {
+      stat = await fsp.stat(target);
+    } catch (error: any) {
+      if (error?.code === "ENOENT") throw new Error(missingWorkspacePath(String(args.path), target, workspaceRoots));
+      throw error;
+    }
     if (stat.size > 300_000) throw new Error("File is too large for the agent (limit 300 KB).");
     const buffer = await fsp.readFile(target);
     if (buffer.includes(0)) throw new Error("File appears to be binary.");
-    return { path: path.relative(workspaceRoot, target), content: buffer.toString("utf8").slice(0, 120_000) };
+    return { path: toolDisplayPath(target), content: buffer.toString("utf8").slice(0, 120_000) };
   }
   if (name === "search_workspace") {
     const matches = await searchWorkspace(String(args.query || ""));
-    return { matches: matches.map((match) => ({ path: path.relative(workspaceRoot as string, match.path), line: match.line, text: match.text })) };
+    return { matches: matches.map((match) => ({ path: toolDisplayPath(match.path), line: match.line, text: match.text })) };
   }
   if (name === "write_file") {
     const target = toolPath(args.path);
     const content = String(args.content ?? "");
     if (content.length > 2_000_000) throw new Error("File content is too large.");
-    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to write this file?", path.relative(workspaceRoot, target), approval))) {
+    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to write this file?", toolDisplayPath(target), approval))) {
       return { ok: false, error: "User denied the write." };
     }
     await fsp.mkdir(path.dirname(target), { recursive: true });
     await fsp.writeFile(target, content, "utf8");
     broadcastFileChanged(target);
-    return { ok: true, path: path.relative(workspaceRoot, target), bytes: Buffer.byteLength(content) };
+    return { ok: true, path: toolDisplayPath(target), bytes: Buffer.byteLength(content) };
   }
   if (name === "replace_in_file") {
     const target = toolPath(args.path);
@@ -1031,44 +1049,44 @@ async function executeAgentTool(name: string, args: any, approval?: ApprovalCont
     if (!oldText) throw new Error("old_text is required.");
     const current = await fsp.readFile(target, "utf8");
     if (!current.includes(oldText)) throw new Error("old_text was not found in the file.");
-    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to edit this file?", path.relative(workspaceRoot, target), approval))) {
+    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to edit this file?", toolDisplayPath(target), approval))) {
       return { ok: false, error: "User denied the edit." };
     }
     const next = args.replace_all === true ? current.split(oldText).join(newText) : current.replace(oldText, newText);
     await fsp.writeFile(target, next, "utf8");
     broadcastFileChanged(target);
-    return { ok: true, path: path.relative(workspaceRoot, target) };
+    return { ok: true, path: toolDisplayPath(target) };
   }
   if (name === "create_directory") {
     const target = toolPath(args.path);
-    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to create this directory?", path.relative(workspaceRoot, target), approval))) {
+    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to create this directory?", toolDisplayPath(target), approval))) {
       return { ok: false, error: "User denied the directory creation." };
     }
     await fsp.mkdir(target, { recursive: true });
-    return { ok: true, path: path.relative(workspaceRoot, target) };
+    return { ok: true, path: toolDisplayPath(target) };
   }
   if (name === "move_file") {
     const source = toolPath(args.from);
     const destination = toolPath(args.to);
     if (path.resolve(source) === path.resolve(workspaceRoot)) throw new Error("Cannot move the workspace root.");
-    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to move this item?", path.relative(workspaceRoot, source) + " -> " + path.relative(workspaceRoot, destination), approval))) {
+    if (!approval?.autoApproveFileChanges && !(await promptApproval("Allow the agent to move this item?", toolDisplayPath(source) + " -> " + toolDisplayPath(destination), approval))) {
       return { ok: false, error: "User denied the move." };
     }
     await fsp.mkdir(path.dirname(destination), { recursive: true });
     await fsp.rename(source, destination);
     broadcastFileChanged(source);
     broadcastFileChanged(destination);
-    return { ok: true, from: path.relative(workspaceRoot, source), to: path.relative(workspaceRoot, destination) };
+    return { ok: true, from: toolDisplayPath(source), to: toolDisplayPath(destination) };
   }
   if (name === "delete_file") {
     const target = toolPath(args.path);
     if (path.resolve(target) === path.resolve(workspaceRoot)) throw new Error("Cannot delete the workspace root.");
-    if (!(await promptApproval("Allow the agent to delete this item?", path.relative(workspaceRoot, target), approval))) {
+    if (!(await promptApproval("Allow the agent to delete this item?", toolDisplayPath(target), approval))) {
       return { ok: false, error: "User denied the deletion." };
     }
     await fsp.rm(target, { recursive: true, force: false });
     broadcastFileChanged(target);
-    return { ok: true, path: path.relative(workspaceRoot, target) };
+    return { ok: true, path: toolDisplayPath(target) };
   }
   if (name === "git_status") {
     return gitStatus();
@@ -1385,8 +1403,9 @@ function registerIpc() {
       let identicalBatchRounds = 0;
       let lastBatchSignature = "";
       let consecutiveToolFailures = 0;
-      const maxRounds = 36;
-      const maxAutoContinues = 4;
+      const maxRounds = 48;
+      const maxAutoContinues = 6;
+      let gatewayRetries = 0;
       let autoContinues = 0;
       let toolStep = checkpoint?.steps || 0;
       let lastContinuedAt = toolStep;
@@ -1450,40 +1469,63 @@ function registerIpc() {
         const redact = createModelRedactor(privateNames);
         const seenToolIds = new Set<string>(conversation.flatMap((message: any) => message.tool_calls?.map((call: any) => call.id) || []));
         for (let step = 0; step < maxRounds; step++) {
+          try {
           signal.throwIfAborted();
           round = step + 1;
           if (step > 0) await verifyConnectedKey(owner, binding, signal, true);
           if (currentKey(owner) !== binding) throw new ChatFailure("access", "The active account key changed.");
           compactAgentContext(conversation, baseMessages);
           send({ type: "stage", message: step ? "Reviewing results - round " + (step + 1) : "Waiting for the service..." });
-          const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]);
+          const tokenLimit = mode === "ask" ? 4096 : 16384;
           const body: Record<string, any> = {
             model,
             messages: conversation,
             stream: true,
             stream_options: { include_usage: true },
-            max_tokens: Math.min(4096, payload.maxTokens || 4096),
+            max_tokens: Math.min(tokenLimit, payload.maxTokens || tokenLimit),
           };
           if (typeof payload.temperature === "number") body.temperature = payload.temperature;
           if (payload.agent) {
             body.tools = modeTools;
             body.tool_choice = "auto";
           }
-          const response = await fetch(API_BASE + "/v1/chat/completions", {
-            method: "POST", redirect: "error",
-            headers: {
-              Authorization: "Bearer " + key,
-              "Content-Type": "application/json",
-              Accept: "text/event-stream",
-            },
-            body: JSON.stringify(body),
-            signal: roundSignal,
-          });
-          if (!response.ok) {
-            const body = await response.json().catch(() => ({})) as { error?: { message?: string }; message?: string };
-            throw gatewayFailure(response.status, body.error?.message || body.message || "");
+          let response: Response | undefined;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const roundSignal = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]);
+            try {
+              response = await fetch(API_BASE + "/v1/chat/completions", {
+                method: "POST", redirect: "error",
+                headers: {
+                  Authorization: "Bearer " + key,
+                  "Content-Type": "application/json",
+                  Accept: "text/event-stream",
+                },
+                body: JSON.stringify(body),
+                signal: roundSignal,
+              });
+              if (!response.ok) {
+                const failureBody = await response.json().catch(() => ({})) as { error?: { message?: string }; message?: string };
+                const failure = gatewayFailure(response.status, failureBody.error?.message || failureBody.message || "");
+                if (attempt < 2 && (response.status >= 500 || response.status === 429)) {
+                  send({ type: "stage", message: "The chat service interrupted the request. Retrying..." });
+                  await delay(1200 * (attempt + 1));
+                  continue;
+                }
+                throw failure;
+              }
+              break;
+            } catch (error) {
+              if (signal.aborted) throw error;
+              const failure = classifyChatFailure(error);
+              if (attempt < 2 && ["gateway", "connection", "timeout", "rate-limit"].includes(failure.reason)) {
+                send({ type: "stage", message: "The chat service interrupted the request. Retrying..." });
+                await delay(1200 * (attempt + 1));
+                continue;
+              }
+              throw error;
+            }
           }
-          if (!response.body) throw new ChatFailure("stream", "The chat service returned an empty response.");
+          if (!response?.ok || !response.body) throw new ChatFailure("stream", "The chat service returned an empty response.");
           sessionAccepted = true;
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
@@ -1570,7 +1612,15 @@ function registerIpc() {
           }
           send({ type: "text", content: redact(content) });
           if (reasoning) send({ type: "reasoning", content: redact(reasoning.slice(-12_000)), step });
-          if (!receivedDone && !finishReason) throw new ChatFailure("stream", "The chat service disconnected before completing the response.");
+          if (!receivedDone && !finishReason) {
+            if (gatewayRetries < 3) {
+              gatewayRetries += 1;
+              send({ type: "stage", message: "The chat service disconnected. Retrying this step..." });
+              step -= 1;
+              continue;
+            }
+            throw new ChatFailure("stream", "The chat service disconnected before completing the response.");
+          }
           const toolCalls = Object.keys(pendingTools)
             .sort((left, right) => Number(left) - Number(right))
             .map((key, index) => {
@@ -1604,7 +1654,7 @@ function registerIpc() {
                 if (readCache.has(signature) || prefetched.has(signature)) continue;
                 if ((failedSignatures.get(signature) || 0) >= 2) continue;
                 let parsed: any;
-                try { parsed = JSON.parse(call.arguments || "{}"); } catch { continue; }
+                try { parsed = parseToolArguments(call.arguments || "{}").value; } catch { continue; }
                 if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
                 const startedAt = Date.now();
                 prefetched.set(signature, executeAgentTool(call.name, parsed, {
@@ -1661,14 +1711,10 @@ function registerIpc() {
                 if ((failedSignatures.get(signature) || 0) >= 2) {
                   throw new Error("Duplicate failing tool call blocked. Change the approach instead of repeating the same call.");
                 }
-                let parsed: any = {};
-                try {
-                  parsed = JSON.parse(call.arguments || "{}");
-                } catch {
-                  throw new Error("Invalid tool arguments JSON.");
-                }
-                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                  throw new Error("Tool arguments must be a JSON object.");
+                const parsedResult = parseToolArguments(call.arguments || "{}");
+                const parsed: any = parsedResult.value;
+                if (parsedResult.truncated && (call.name === "write_file" || call.name === "replace_in_file")) {
+                  throw new Error("The file write was cut off before the content finished. Retry with the complete file content, or edit the file in smaller replacements.");
                 }
                 let streamedOutput = "";
                 let lastToolOutputAt = 0;
@@ -1736,6 +1782,23 @@ function registerIpc() {
           else rememberProjectConversation();
           send({ type: "done", usage, finishReason: incomplete ? "incomplete" : finishReason, steps: step + 1 });
           return;
+          } catch (error) {
+            if (signal.aborted) throw error;
+            const failure = classifyChatFailure(error);
+            if (["gateway", "stream", "connection", "timeout"].includes(failure.reason) && gatewayRetries < 3 && currentKey(owner) === binding) {
+              gatewayRetries += 1;
+              send({ type: "note", content: "The chat service interrupted the request. Continuing from the saved project activity.", step: round });
+              const saved = checkpointContext(conversation, baseMessages);
+              conversation.splice(0, conversation.length, ...saved);
+              if (toolStep > 0) {
+                conversation.push({ role: "user", content: "Continue the original task. The preceding tool outputs describe completed actions. Do not repeat changes just because a request was interrupted. Verify the current state and finish any remaining authorized work." });
+              }
+              remember();
+              await delay(1200 * gatewayRetries);
+              continue;
+            }
+            throw error;
+          }
         }
         remember();
         send({ type: "done", usage: null, finishReason: "max_rounds", steps: maxRounds });

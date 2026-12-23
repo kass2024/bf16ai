@@ -16,7 +16,9 @@ const SYSTEM_PROMPT = `You are Bf16Tech Studio, an expert autonomous coding agen
 Give precise, actionable answers. Use markdown fenced code blocks with language identifiers.
 Never claim a file was read, edited, or a command ran unless the corresponding tool result confirms it.
 If a tool returns an error, diagnose it instead of repeating the same failing call.
-If the workspace is empty or the wrong folder is open, tell the user and ask them to open the project folder instead of looping on shell commands.`;
+If the workspace is empty or the wrong folder is open, tell the user and ask them to open the project folder instead of looping on shell commands.
+When several folders are open, inspect each open folder before deciding a file is missing. Prefer paths that exist.
+Complete the user's coding request with the available tools. After a failed tool call, correct the path or arguments and continue until the requested work is finished or a real blocker needs the user's input.`;
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
   ".ts": "typescript",
@@ -835,12 +837,19 @@ export default function App() {
     return api.chat.onEvent((event: any) => {
       setChats((previous) => previous.map((item) => updateFromEvent(item, event)));
       if (event.type === "done") {
+        if (event.finishReason !== "aborted") autoResumeCount.current = 0;
         void refreshAccount();
         void refreshGit();
+      }
+      if (event.type === "error" && autoResumeCount.current < 2 && /Continue to resume|gateway interrupted|timed out|disconnected/i.test(event.message || "")) {
+        autoResumeCount.current += 1;
+        window.setTimeout(() => autoResumeRef.current(event.requestId), 900);
       }
     });
   }, []);
 
+  const autoResumeRef = useRef<(requestId: string) => void>(() => {});
+  const autoResumeCount = useRef(0);
   const followLatest = useRef(true);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
 
@@ -1345,7 +1354,7 @@ export default function App() {
         systemParts.push("ALL workspace folders are EMPTY. Do not pretend they contain project files and do not repeatedly call shell commands. Tell the user clearly that the workspace is empty and ask them to open the correct project folder.");
       }
       if (currentRoots.length > 1) {
-        systemParts.push("This is a multi-root workspace. Relative paths resolve against the primary root " + workspace.root + "; absolute paths inside any listed root are allowed. You may inspect/search all roots, and you may use absolute paths for other roots with read_file/list_directory.");
+        systemParts.push("This is a multi-root workspace. Relative paths may belong to any open folder. If a path is missing under the primary root " + workspace.root + ", look in the other open folders before reporting that the file does not exist. Absolute paths inside any listed root are allowed.");
       }
     } else {
       systemParts.push("No workspace folder is currently open.");
@@ -1395,7 +1404,7 @@ export default function App() {
       await api.chat.start({
         requestId, chatId: chat.id, resumeFrom: override?.resume && !newFiles.length && !override?.edited ? chat.lastRequestId : undefined,
         resetContext: Boolean(override?.edited),
-        model: modelForRequest, messages: apiMessages, attachments, temperature, maxTokens: 4096, agent: mode !== "ask" && Boolean(workspace), mode, autoAllowPowerShell, autoApproveFileChanges, autoContinue });
+        model: modelForRequest, messages: apiMessages, attachments, temperature, maxTokens: mode === "ask" ? 4096 : 16384, agent: mode !== "ask" && Boolean(workspace), mode, autoAllowPowerShell, autoApproveFileChanges, autoContinue });
     } catch (error: any) {
       updateChat(target, (current) => updateFromEvent(current, { requestId, type: "error", message: error?.message || "Chat could not start." }));
     }
@@ -1423,6 +1432,11 @@ export default function App() {
       mode: workspace ? agentMode : "ask", resume: true,
     });
   }
+  autoResumeRef.current = (requestId: string) => {
+    const target = chatsRef.current.find((item) => item.lastRequestId === requestId && !item.requestId);
+    if (!target || target.id !== chat.id) return;
+    continueTask();
+  };
 
   async function respondApproval(message: ChatMessage, allow: boolean) {
     if (!message.approvalId) return;

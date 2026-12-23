@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7
+
+- Agent file tools resolve paths across every open workspace folder, including a folder name such as Rect test, instead of looking only under the first folder.
+- File writes can use a larger response, and a write whose arguments were cut off is rejected instead of saving a partial file.
+- Temporary chat-gateway interruptions are retried, and an interrupted coding run continues from the saved project activity.
+
 ## 0.1.6
 
 - Fixed direct API-key access by reusing the same key binding across model loading and chat rounds, so a valid connected key loads its access modes and starts chat reliably.
