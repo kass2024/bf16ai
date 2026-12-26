@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up Bf16Tech Chat SQLite database
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/chatai/backup.sh
